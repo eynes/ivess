@@ -34,6 +34,11 @@
                 <field name="free_of_charge" optional="show"/>
                 <field name="fecha_programada" optional="show" invisible="product_type != 'service'"/>
                 <field name="turno" optional="show" invisible="product_type != 'service'"/>
+                <field name="container_state" optional="show" readonly="parent.state not in ('draft', 'sent')"/>
+                <field name="serial_lot_ids" widget="many2many_tags" optional="show"
+                       domain="[('product_id', '=', product_id)]"
+                       options="{'no_create': True}"
+                       readonly="parent.state not in ('draft', 'sent')"/>
             </xpath>
         </field>
     </record>

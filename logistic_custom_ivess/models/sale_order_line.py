@@ -25,8 +25,8 @@ class SaleOrderLine(models.Model):
     container_state = fields.Selection(
         STATE_SELECTION,
         string='Estado del Envase',
-        help='Campo técnico: estado del envase informado al vender (servicio web ivess), que se copia al '
-            'movimiento de stock al confirmar la orden. No tiene vista.',
+        help='Estado del envase informado al vender (servicio web ivess), que se copia al '
+            'movimiento de stock al confirmar la orden. Solo se edita mientras la orden está en borrador.',
     )
     serial_lot_ids = fields.Many2many(
         'stock.lot',
@@ -35,9 +35,9 @@ class SaleOrderLine(models.Model):
         'lot_id',
         string='Números de Serie',
         copy=False,
-        help='Campo técnico: series informadas al vender un producto con seguimiento por número de serie '
+        help='Series informadas al vender un producto con seguimiento por número de serie '
             '(servicio web ivess). Al reservar, el picking toma estas series en lugar de elegir por FIFO. '
-            'No tiene vista.',
+            'Solo se editan mientras la orden está en borrador.',
     )
 
     def _get_synced_repair_order(self):

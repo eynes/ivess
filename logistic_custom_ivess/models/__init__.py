@@ -7,6 +7,7 @@ from . import delivery_route_number
 from . import visit_schedule_mixin
 from . import res_partner_distribution
 from . import delivery_route
+from . import delivery_route_close
 from . import no_purchase_reason
 from . import product_template
 from . import product_area

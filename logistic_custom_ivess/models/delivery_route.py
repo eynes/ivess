@@ -261,6 +261,9 @@ class DeliveryRoute(models.Model):
             record._validate_state()
             # record._validate_rake_restriction()
             record.write({'state': 'closed'})
+            # Confirma las ventas y valida los remitos en borrador de las
+            # visitas. Un fallo no frena el cierre: queda en el chatter.
+            record._post_close_errors_chatter(record._close_visit_documents())
             record._update_last_visit_dates()
             created, updated = record._generate_next_week_route()
             record._post_next_routes_chatter(created, updated)
