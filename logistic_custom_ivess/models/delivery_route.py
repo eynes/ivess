@@ -1004,19 +1004,20 @@ class DeliveryRouteLine(models.Model):
         for rec in self:
             if rec.origin == 'rastrillo':
                 continue
-            # Automático: cliente importante con un motivo de no compra de
-            # rastrillo. Forzado (minuta del 01/10/2026): cualquier visita de
-            # un recorrido marcada con "Forzar Rastrillo".
-            automatico = rec.no_purchase_reason_id.is_rake and rec.client_id.is_important_client
+            # Automático: motivo de no compra de rastrillo, y cliente importante
+            # si el motivo lo exige (rake_only_important). Forzado (minuta del
+            # 01/10/2026): cualquier visita de un recorrido marcada con
+            # "Forzar Rastrillo".
+            reason = rec.no_purchase_reason_id
+            automatico = reason.is_rake and (not reason.rake_only_important or rec.client_id.is_important_client)
             forzado = rec.forzar_rastrillo and rec.route_id
             if not (automatico or forzado):
                 continue
-            existing = self.search([
+            # Un cliente tiene como maximo 2 lineas por recorrido, de cualquier origen.
+            if not rec.route_id or self.search_count([
                 ('route_id', '=', rec.route_id.id),
                 ('client_id', '=', rec.client_id.id),
-                ('origin', '=', 'rastrillo'),
-            ], limit=1)
-            if existing:
+            ]) >= 2:
                 continue
             self.with_context(_creating_rake_line=True).create([{
                 'route_id': rec.route_id.id,

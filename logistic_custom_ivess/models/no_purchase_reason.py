@@ -20,6 +20,12 @@ class NoPurchaseReason(models.Model):
     is_rake = fields.Boolean(
         string="Is Rake",
     )
+    rake_only_important = fields.Boolean(
+        string="Solo clientes importantes",
+        default=True,
+        help="Con un motivo de rastrillo, el rastrillo automatico se crea solo si el cliente es Importante"
+        ". Desmarcado, se crea para cualquier cliente.",
+    )
     code = fields.Char(
         string="Code",
         required=True,
