@@ -3,7 +3,7 @@ from odoo.tests import tagged
 from .common import IvessAccountingSummaryTestCommon
 
 
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "ivess_summary_db")
 class TestJournalReportCollapse(IvessAccountingSummaryTestCommon):
     def test_collapse_groups_flagged_account_lines(self):
         account = self.receivable_account

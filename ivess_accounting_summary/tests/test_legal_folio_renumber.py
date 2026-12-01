@@ -3,7 +3,7 @@ from odoo.tests import tagged
 from .common import IvessAccountingSummaryTestCommon
 
 
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "ivess_summary_db")
 class TestLegalFolioRenumberWizard(IvessAccountingSummaryTestCommon):
     def _create_balanced_move(self, journal, date):
         return self.env["account.move"].create(
