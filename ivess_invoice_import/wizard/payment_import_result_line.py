@@ -28,6 +28,12 @@ class IvessPaymentImportResultLine(models.TransientModel):
     )
     fecha = fields.Date(string="Fecha")
     importe_total = fields.Float(string="Importe total")
+    diferencia_pendiente = fields.Float(
+        string="Pendiente de imputación",
+        help="Parte del importe total del recibo que no está cubierta por lo"
+        " informado en las filas: se suma al primer medio de pago y queda"
+        " pendiente de imputación (a cuenta del cliente).",
+    )
     comprobante_anulado = fields.Boolean(string="Anulado en origen")
     estado_proyectado = fields.Selection(
         [
