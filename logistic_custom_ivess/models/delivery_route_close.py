@@ -214,8 +214,7 @@ class DeliveryRouteClose(models.Model):
             available = free_quants.lot_id | (requested & move.move_line_ids.lot_id)
             if set(available.ids) != set(move.lot_ids.ids):
                 move.lot_ids = available
-            # Se suelta la reserva de una serie que no se pidio
-            move.move_line_ids.filtered(lambda ml: ml.lot_id not in requested).unlink()
+                
             move._recompute_state()
         not_assigned = picking.move_ids.filtered(lambda m: m.state != 'assigned')
         if not_assigned:
