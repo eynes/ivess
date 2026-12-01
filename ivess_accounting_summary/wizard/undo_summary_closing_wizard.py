@@ -1,4 +1,4 @@
-from odoo import api, fields, models
+from odoo import _, api, fields, models
 
 
 class UndoSummaryClosingWizard(models.TransientModel):
@@ -25,7 +25,30 @@ class UndoSummaryClosingWizard(models.TransientModel):
         self.ensure_one()
         move = self.move_id.with_context(ivess_undo_confirmed=True)
         move._ivess_check_can_undo_summary()
+        # Las cantidades se toman antes de borrar: después ya no existen.
+        closed_count = self.closed_count
+        netting_count = self.netting_count
         if move.state == "posted":
             move.button_draft()
         move.unlink()
-        return {"type": "ir.actions.act_window_close"}
+        # El asiento ya no existe: se avisa y se vuelve a la lista de asientos
+        # en lugar de dejar abierto el formulario del registro borrado
+        # (T15837, razón de revisión 1162).
+        return {
+            "type": "ir.actions.client",
+            "tag": "display_notification",
+            "params": {
+                "type": "success",
+                "title": _("Cierre deshecho"),
+                "message": _(
+                    "Se eliminó el asiento resumen y se revirtieron "
+                    "%(closed)s comprobantes y %(netting)s neteos.",
+                    closed=closed_count,
+                    netting=netting_count,
+                ),
+                "sticky": False,
+                "next": self.env["ir.actions.actions"]._for_xml_id(
+                    "account.action_move_journal_line"
+                ),
+            },
+        }
