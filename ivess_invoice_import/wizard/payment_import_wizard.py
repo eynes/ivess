@@ -1679,16 +1679,30 @@ class IvessPaymentImportWizard(models.TransientModel):
         """Arranca el procesamiento en segundo plano.
 
         Si el cron de Odoo atiende esta base (en producción, con una única
-        base configurada), se dispara el cron. Si no (por ejemplo con una
-        base restaurada para pruebas cuando el servidor se levantó con
-        db_name fijo, el cron solo corre para esa base), se procesa en un
-        hilo del propio servidor.
+        base configurada) y está activo, se dispara el cron. Si no (por
+        ejemplo con una base restaurada para pruebas cuando el servidor se
+        levantó con db_name fijo, el cron solo corre para esa base, o con el
+        cron desactivado), se procesa en un hilo del propio servidor.
         """
         self.ensure_one()
         dbname = self.env.cr.dbname
-        if dbname in cron_database_list():
-            self.env.ref("ivess_invoice_import.ir_cron_payment_import")._trigger()
+        cron = self.env.ref(
+            "ivess_invoice_import.ir_cron_payment_import", raise_if_not_found=False
+        )
+        cron = cron.sudo() if cron else cron
+        if cron and cron.active and dbname in cron_database_list():
+            cron._trigger()
             return
+        if cron and not cron.active:
+            # Un cron desactivado (a mano, por una neutralización o porque
+            # Odoo lo apagó tras fallos repetidos) nunca corre aunque se lo
+            # dispare: la carga quedaría en cola hasta darse por interrumpida.
+            _logger.warning(
+                "Importación de cobros %s: el cron '%s' está desactivado;"
+                " se procesa en un hilo del servidor.",
+                self.id,
+                cron.name,
+            )
         threading.Thread(
             target=self._process_in_thread,
             args=(dbname, self.id),
