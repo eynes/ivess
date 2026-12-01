@@ -45,6 +45,9 @@ class TestUndoSummaryClosing(IvessAccountingSummaryTestCommon):
         with self.assertRaises(RedirectWarning) as ctx:
             summary.unlink()
         self.assertIn("2 comprobantes", str(ctx.exception))
+        # La acción del RedirectWarning la procesa el cliente sin pasar por
+        # el servidor: sin "views" falla con "reading 'map'" (razón 1162).
+        self.assertEqual(ctx.exception.args[1]["views"], [(False, "form")])
         self.assertTrue(summary.exists())
         summary.with_context(ivess_undo_confirmed=True).unlink()
 
@@ -66,9 +69,16 @@ class TestUndoSummaryClosing(IvessAccountingSummaryTestCommon):
             .create({})
         )
         self.assertEqual((wizard.closed_count, wizard.netting_count), (2, 1))
-        wizard.action_confirm()
+        result = wizard.action_confirm()
         self.assertFalse(summary.exists())
         self._assert_back_to_original()
+        # Avisa que se ejecutó y navega a la lista de asientos, sin dejar
+        # abierto el formulario del asiento borrado (razón de revisión 1162).
+        self.assertEqual(result["tag"], "display_notification")
+        self.assertEqual(result["params"]["type"], "success")
+        self.assertIn("2 comprobantes", result["params"]["message"])
+        self.assertIn("1 neteos", result["params"]["message"])
+        self.assertEqual(result["params"]["next"]["res_model"], "account.move")
 
     def test_undo_blocked_with_folio(self):
         summary, _netting = self._close()
