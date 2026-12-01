@@ -694,7 +694,15 @@ class DeliveryRouteLine(models.Model):
         compute='_compute_total_cobrado',
         help='Suma de las cobranzas de la visita. No cuenta las que están en borrador o anuladas.',
     )
-    origin = fields.Char(
+    origin = fields.Selection(
+        selection=[
+            ('plantilla', 'Plantilla'),
+            ('rastrillo', 'Rastrillo automático'),
+            ('fuera_de_ruta', 'Pedido desde Odoo'),
+            ('app_fuera_ruta', 'Repartidor: fuera de ruta'),
+            ('app_revisita', 'Repartidor: revisita'),
+            ('externo', 'Aplicación externa'),
+        ],
         string='Origen',
     )
     orden_fijo = fields.Boolean(
