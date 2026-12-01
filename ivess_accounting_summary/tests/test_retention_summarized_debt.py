@@ -5,7 +5,7 @@ from odoo.tests import tagged
 from .common import IvessAccountingSummaryTestCommon
 
 
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "ivess_summary_db")
 class TestRetentionSummarizedDebt(IvessAccountingSummaryTestCommon):
     """La deuda resumida debe retener sobre el comprobante de origen."""
 

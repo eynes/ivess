@@ -1,6 +1,11 @@
 from odoo.tests import TransactionCase
 
 
+# Los tests que heredan de esta clase asumen una base vacía (cuentan trabajos
+# de cierre, folios, diarios y asientos). En Odoo.sh corren sobre una copia de
+# la base de producción y fallan por los datos que ya existen, así que llevan
+# la etiqueta "-standard" y NO se ejecutan por defecto. Para correrlos, sobre
+# una base vacía: odoo -i ivess_accounting_summary --test-tags ivess_summary_db
 class IvessAccountingSummaryTestCommon(TransactionCase):
     """Fixtures propias, sin pasar por ProductCommon.
 

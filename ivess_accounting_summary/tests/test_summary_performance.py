@@ -10,7 +10,7 @@ FULL_RECONCILE = (
 )
 
 
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "ivess_summary_db")
 class TestSummaryPerformanceShortcuts(IvessAccountingSummaryTestCommon):
     """Los atajos de rendimiento del cierre no pueden cambiar lo que hace."""
 

@@ -10,7 +10,7 @@ class _Rollback(Exception):
     pass
 
 
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "ivess_summary_db")
 class TestAccountSummaryJob(IvessAccountingSummaryTestCommon):
     """El cierre en segundo plano (por tandas) tiene que dejar lo mismo que el
     cierre que se hace en el momento."""

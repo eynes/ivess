@@ -4,7 +4,7 @@ from odoo.tests import tagged
 from .common import IvessAccountingSummaryTestCommon
 
 
-@tagged("post_install", "-at_install")
+@tagged("post_install", "-at_install", "-standard", "ivess_summary_db")
 class TestUndoSummaryClosing(IvessAccountingSummaryTestCommon):
     """Borrar el asiento resumen deshace el cierre completo, de modo que los
     comprobantes vuelven a poder resumirse (T15837, razón de revisión 1158)."""
