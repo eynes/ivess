@@ -220,6 +220,10 @@ class AccountMove(models.Model):
             "name": _("Deshacer Cierre Mensual"),
             "res_model": "ivess.undo.summary.closing.wizard",
             "view_mode": "form",
+            # "views" es obligatorio cuando la acción viaja en un
+            # RedirectWarning: el cliente la procesa sin pasar por el
+            # servidor y falla con "reading 'map'" si falta.
+            "views": [(False, "form")],
             "target": "new",
             "context": {"default_move_id": self.id},
         }
