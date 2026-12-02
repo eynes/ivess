@@ -5,6 +5,7 @@ from datetime import datetime
 
 import logging
 import threading
+import time
 
 import psycopg2
 
@@ -185,6 +186,12 @@ class IvessPaymentImportWizard(models.TransientModel):
         string="Última señal de vida",
         readonly=True,
         help="Última vez que el proceso en segundo plano informó su avance.",
+    )
+    process_started = fields.Boolean(
+        string="Proceso iniciado",
+        readonly=True,
+        help="El proceso en segundo plano ya tomó la importación. Mientras no"
+        " lo haga la carga está en cola esperando al cron.",
     )
     is_stalled = fields.Boolean(
         string="Sin señal de vida", compute="_compute_is_stalled"
@@ -810,6 +817,26 @@ class IvessPaymentImportWizard(models.TransientModel):
                 )
             )
         expected_total = applied_total + (retention_total if on_account else 0.0)
+        pending_difference = 0.0
+        if not errors and importe_total - expected_total > 0.01:
+            # Lo informado en las filas es menos que el total del recibo: la
+            # diferencia no es un error, queda pendiente de imputación (a
+            # cuenta del cliente). Si es al revés (las filas suman más que el
+            # total), sigue siendo un error.
+            pending_difference = round(importe_total - expected_total, 2)
+            warnings.append(
+                _(
+                    "Lo informado en las filas (%(cobrado).2f) es menor al"
+                    " importe total del recibo (%(total).2f): la diferencia"
+                    " (%(diff).2f) queda pendiente de imputación."
+                )
+                % {
+                    "cobrado": expected_total,
+                    "total": importe_total,
+                    "diff": pending_difference,
+                }
+            )
+            expected_total = importe_total
         if not errors and abs(expected_total - importe_total) > 0.01:
             errors.append(
                 _(
@@ -842,6 +869,7 @@ class IvessPaymentImportWizard(models.TransientModel):
             "comprobante_ref": comprobante_ref,
             "fecha": fecha,
             "importe_total": importe_total,
+            "diferencia_pendiente": pending_difference,
             "comprobante_anulado": bool(group["comprobante_anulado"]),
             "cliente_codigo": group["cod_cliente"],
             "partner_id": partner.id if partner else False,
@@ -1586,22 +1614,31 @@ class IvessPaymentImportWizard(models.TransientModel):
     # se considera interrumpida (servidor caído o reiniciado): hay que volver
     # a empezar la carga. Cada lote informa su avance cada pocos segundos.
     _STALL_SECONDS = 120
+    # Segundos que una carga confirmada puede esperar a que el cron la tome
+    # (el cron puede estar ocupado con otro proceso largo) antes de darla por
+    # perdida. Mientras espera no cuenta como "sin señal de vida".
+    _QUEUE_SECONDS = 900
+    # Cada cuántos segundos, como máximo, se informa el avance mientras se
+    # procesan recibos de a uno.
+    _HEARTBEAT_SECONDS = 15
 
-    @api.depends("state", "last_heartbeat")
+    @api.depends("state", "last_heartbeat", "process_started")
     def _compute_is_stalled(self):
         now = fields.Datetime.now()
         for wizard in self:
+            limit = (
+                self._STALL_SECONDS if wizard.process_started else self._QUEUE_SECONDS
+            )
             wizard.is_stalled = bool(
                 wizard.state == "processing"
                 and wizard.last_heartbeat
-                and (now - wizard.last_heartbeat).total_seconds()
-                > self._STALL_SECONDS
+                and (now - wizard.last_heartbeat).total_seconds() > limit
             )
 
     # Cantidad de recibos a cuenta (sin facturas) que se crean y postean
     # juntos, ver _confirm_batch. 0 desactiva el modo por lotes y cada
     # recibo se procesa de a uno, como siempre.
-    _CONFIRM_BATCH_SIZE = 200
+    _CONFIRM_BATCH_SIZE = 50
 
     def action_confirm(self):
         """Deja la importación lista y la delega al cron: la petición no
@@ -1628,6 +1665,7 @@ class IvessPaymentImportWizard(models.TransientModel):
                 "progress_total": len(pending),
                 "progress_done": 0,
                 "last_heartbeat": fields.Datetime.now(),
+                "process_started": False,
                 "process_error": False,
             }
         )
@@ -1641,16 +1679,30 @@ class IvessPaymentImportWizard(models.TransientModel):
         """Arranca el procesamiento en segundo plano.
 
         Si el cron de Odoo atiende esta base (en producción, con una única
-        base configurada), se dispara el cron. Si no (por ejemplo con una
-        base restaurada para pruebas cuando el servidor se levantó con
-        db_name fijo, el cron solo corre para esa base), se procesa en un
-        hilo del propio servidor.
+        base configurada) y está activo, se dispara el cron. Si no (por
+        ejemplo con una base restaurada para pruebas cuando el servidor se
+        levantó con db_name fijo, el cron solo corre para esa base, o con el
+        cron desactivado), se procesa en un hilo del propio servidor.
         """
         self.ensure_one()
         dbname = self.env.cr.dbname
-        if dbname in cron_database_list():
-            self.env.ref("ivess_invoice_import.ir_cron_payment_import")._trigger()
+        cron = self.env.ref(
+            "ivess_invoice_import.ir_cron_payment_import", raise_if_not_found=False
+        )
+        cron = cron.sudo() if cron else cron
+        if cron and cron.active and dbname in cron_database_list():
+            cron._trigger()
             return
+        if cron and not cron.active:
+            # Un cron desactivado (a mano, por una neutralización o porque
+            # Odoo lo apagó tras fallos repetidos) nunca corre aunque se lo
+            # dispare: la carga quedaría en cola hasta darse por interrumpida.
+            _logger.warning(
+                "Importación de cobros %s: el cron '%s' está desactivado;"
+                " se procesa en un hilo del servidor.",
+                self.id,
+                cron.name,
+            )
         threading.Thread(
             target=self._process_in_thread,
             args=(dbname, self.id),
@@ -1703,6 +1755,12 @@ class IvessPaymentImportWizard(models.TransientModel):
         # permisos de los recibos, igual que cuando se hacía en la misma
         # petición).
         wizard = self.with_user(self.create_uid).with_company(self.company_id)
+        # Desde acá la carga deja de estar en cola: el reloj de "sin señal de
+        # vida" corre desde este momento y no desde que se confirmó.
+        self.write(
+            {"process_started": True, "last_heartbeat": fields.Datetime.now()}
+        )
+        self.env.cr.commit()  # pylint: disable=invalid-commit
         try:
             wizard._process_confirm()
         except Exception as exc:  # pylint: disable=broad-except # noqa: BLE001
@@ -1731,6 +1789,7 @@ class IvessPaymentImportWizard(models.TransientModel):
         )
         done = 0
         pending_singles = 0
+        last_report = time.monotonic()
         batch = self.env["ivess.payment.import.result.line"]
         for result_line in self.result_line_ids.filtered(
             lambda r: r.resultado == "pending"
@@ -1746,9 +1805,16 @@ class IvessPaymentImportWizard(models.TransientModel):
             self._confirm_one(result_line)
             done += 1
             pending_singles += 1
-            if pending_singles >= self._PROGRESS_EVERY:
+            # Cada recibo con cheques o retenciones puede tardar segundos:
+            # el avance se informa por cantidad o por tiempo, lo que ocurra
+            # primero, para que un proceso lento no parezca caído.
+            if (
+                pending_singles >= self._PROGRESS_EVERY
+                or time.monotonic() - last_report >= self._HEARTBEAT_SECONDS
+            ):
                 pending_singles = 0
                 self._report_progress(done)
+                last_report = time.monotonic()
         if batch:
             self._confirm_batch(batch)
             done += len(batch)
@@ -2073,6 +2139,16 @@ class IvessPaymentImportWizard(models.TransientModel):
                 deduction = min(to_deduct, amounts[key])
                 amounts[key] -= deduction
                 to_deduct -= deduction
+        # Diferencia entre el total del recibo y lo informado en las filas:
+        # se suma al primer medio de pago (o, si no hay, al primer cheque)
+        # para que el recibo sea por el total; como no se imputa a ninguna
+        # factura, queda pendiente de imputación (a cuenta del cliente).
+        difference = result_line.diferencia_pendiente
+        if difference > 0.005:
+            target = mode_amounts or check_amounts
+            if target:
+                first = next(iter(target))
+                target[first] += difference
         return mode_amounts, check_amounts, check_detail
 
     @staticmethod
