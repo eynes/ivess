@@ -1,6 +1,6 @@
 {
     "name": "Sale Custom Ivess",
-    "version": "19.0.0.0.32",
+    "version": "19.0.0.0.34",
     "description": """
     """,
     "author": "Eynes",

@@ -261,6 +261,9 @@ class DeliveryRoute(models.Model):
             record._validate_state()
             # record._validate_rake_restriction()
             record.write({'state': 'closed'})
+            # Confirma las ventas y valida los remitos en borrador de las
+            # visitas. Un fallo no frena el cierre: queda en el chatter.
+            record._post_close_errors_chatter(record._close_visit_documents())
             record._update_last_visit_dates()
             created, updated = record._generate_next_week_route()
             record._post_next_routes_chatter(created, updated)
@@ -632,27 +635,27 @@ class DeliveryRouteLine(models.Model):
     )
     stock_picking_id = fields.Many2one(
         'stock.picking',
-        string='Remito de venta',
+        string='Rem. Venta',
         help='Picking de salida con los productos que el repartidor vendio al cliente en esta visita.'
     )
     withdrawal_picking_id = fields.Many2one(
         'stock.picking',
-        string='Remito de retiro',
+        string='Rem. Retiro',
         help='Picking de entrada con los envases que el repartidor retiro del cliente en esta visita.',
     )
     replacement_out_picking_id = fields.Many2one(
         'stock.picking',
-        string='Remito de recambio (entrega)',
+        string='Rem. Recambio ent.',
         help='Picking de salida con los envases que el repartidor entrego al cliente en el recambio de esta visita.',
     )
     replacement_in_picking_id = fields.Many2one(
         'stock.picking',
-        string='Remito de recambio (retiro)',
+        string='Rem. Recambio ret.',
         help='Picking de entrada con los envases que el repartidor recupero del cliente en el recambio de esta visita.',
     )
     comodato_withdrawal_picking_id = fields.Many2one(
         'stock.picking',
-        string='Remito de retiro (venta en comodato)',
+        string='Rem. Comodato',
         help='Picking de entrada con los envases que el servicio retiro automaticamente del cliente '
              'por una venta en comodato en esta visita. Es distinto del retiro que informa la app.',
     )
@@ -691,7 +694,15 @@ class DeliveryRouteLine(models.Model):
         compute='_compute_total_cobrado',
         help='Suma de las cobranzas de la visita. No cuenta las que están en borrador o anuladas.',
     )
-    origin = fields.Char(
+    origin = fields.Selection(
+        selection=[
+            ('plantilla', 'Plantilla'),
+            ('rastrillo', 'Rastrillo automático'),
+            ('fuera_de_ruta', 'Pedido desde Odoo'),
+            ('app_fuera_ruta', 'Repartidor: fuera de ruta'),
+            ('app_revisita', 'Repartidor: revisita'),
+            ('externo', 'Aplicación externa'),
+        ],
         string='Origen',
     )
     orden_fijo = fields.Boolean(
@@ -1001,19 +1012,20 @@ class DeliveryRouteLine(models.Model):
         for rec in self:
             if rec.origin == 'rastrillo':
                 continue
-            # Automático: cliente importante con un motivo de no compra de
-            # rastrillo. Forzado (minuta del 01/10/2026): cualquier visita de
-            # un recorrido marcada con "Forzar Rastrillo".
-            automatico = rec.no_purchase_reason_id.is_rake and rec.client_id.is_important_client
+            # Automático: motivo de no compra de rastrillo, y cliente importante
+            # si el motivo lo exige (rake_only_important). Forzado (minuta del
+            # 01/10/2026): cualquier visita de un recorrido marcada con
+            # "Forzar Rastrillo".
+            reason = rec.no_purchase_reason_id
+            automatico = reason.is_rake and (not reason.rake_only_important or rec.client_id.is_important_client)
             forzado = rec.forzar_rastrillo and rec.route_id
             if not (automatico or forzado):
                 continue
-            existing = self.search([
+            # Un cliente tiene como maximo 2 lineas por recorrido, de cualquier origen.
+            if not rec.route_id or self.search_count([
                 ('route_id', '=', rec.route_id.id),
                 ('client_id', '=', rec.client_id.id),
-                ('origin', '=', 'rastrillo'),
-            ], limit=1)
-            if existing:
+            ]) >= 2:
                 continue
             self.with_context(_creating_rake_line=True).create([{
                 'route_id': rec.route_id.id,

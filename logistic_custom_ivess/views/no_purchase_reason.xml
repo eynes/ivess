@@ -14,6 +14,7 @@
                 <field name="code"/>
                 <field name="reason"/>
                 <field name="is_rake"/>
+                <field name="rake_only_important"/>
                 <field name="order"/>
             </list>
         </field>
@@ -30,6 +31,7 @@
                             <field name="code"/>
                             <field name="reason"/>
                             <field name="is_rake"/>
+                            <field name="rake_only_important"/>
                             <field name="order"/>
                         </group>
                     </group>

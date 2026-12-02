@@ -51,24 +51,30 @@ ROUTE_LINE_VISIT_FIELDS = (
 
 
 @dataclass
-class SaleOutcome:
-    """Resultado de procesar la venta: registros creados y errores no fatales."""
-    order: models.BaseModel
-    picking: models.BaseModel
-    confirm_error: str | bool = False
-    validate_error: str | bool = False
+class OperationItems:
+    """Lo que resuelve la validacion de venta, retiro y recambio y necesita
+    la creacion de los documentos.
+    sale_containers: {codigo: producto envase} de la venta (el componente
+    retornable si es un kit). container_products: lo mismo para retiro,
+    recambio y venta en comodato. customer_lots: lotes de los envases del
+    cliente, {(template, serie): lote}. lot_by_key: lotes de las series de
+    la venta y del envase entregado, {(producto, serie): lote}.
+    comodato_items: retiro automatico de la venta en comodato."""
+    products_by_code: dict
+    sale_containers: dict
+    container_products: dict
+    customer_lots: dict
+    lot_by_key: dict
+    comodato_items: list
 
 
 @dataclass
 class PickingOutcome:
     """Resultado de un picking de envases (retiro, o un lado del recambio):
-    picking y errores no fatales. Sin picking y con create_error, no se llego
-    a crear. Con picking y confirm_error, quedo en borrador. Con
-    validate_error, quedo sin validar (error al validar o falta de stock)."""
+    el picking en borrador y el error no fatal. Sin picking y con
+    create_error, no se llego a crear."""
     picking: models.BaseModel
     create_error: str | bool = False
-    confirm_error: str | bool = False
-    validate_error: str | bool = False
 
 
 @dataclass
@@ -100,18 +106,20 @@ class IvessOperationDelivery(models.AbstractModel):
         y en ambos casos con o sin retiro y recambio de envases y con o sin
         cobranza (ninguno de los tres va solo).
 
+        La venta y los pickings se crean en borrador: se confirman y validan al
+        cerrar el recorrido. La cobranza se crea y, si es efectivo, se valida.
+
         Fases: validar parametros -> resolver registros (ubicacion, reparto,
         cliente, motivo de recambio, recorrido) y la linea de la visita (un
         reintento responde sin escribir) -> validar la venta, el retiro y el
-        recambio contra productos, series y envases del cliente -> crear y
-        confirmar la venta, preparar y validar su picking -> crear y validar el
-        picking de retiro -> si la venta es en comodato (tipo 'V', sin serie),
-        crear y validar un picking de retiro aparte con los envases que el
-        cliente devuelve a cambio, hasta lo que tenga (comodato_withdrawal_picking_id)
-        -> crear y validar los pickings del recambio (salida
-        del envase entregado y entrada del recibido) -> crear el cobro del
-        cliente y validarlo si es efectivo -> escribir o crear la linea del
-        recorrido -> responder.
+        recambio contra productos, series y envases del cliente -> crear la
+        venta -> crear el picking de retiro -> si la venta es en comodato
+        (tipo 'V', sin serie), crear un picking de retiro aparte con los envases
+        que el cliente devuelve a cambio, hasta lo que tenga
+        (comodato_withdrawal_picking_id) -> crear los pickings del recambio
+        (salida del envase entregado y entrada del recibido) -> crear el cobro
+        del cliente y validarlo si es efectivo -> escribir o crear la linea del
+        recorrido -> responder con el id de cada documento creado.
 
         Todas las validaciones van antes de cualquier escritura: un return de
         error no hace rollback.
@@ -199,162 +207,9 @@ class IvessOperationDelivery(models.AbstractModel):
 
         # Fase 4: validar venta, retiro y recambio contra la base (productos,
         # series y envases del cliente). Solo lee: un error se devuelve sin escribir.
-        if (item_venta or item_retiro or item_recambio) and not ubicacion.warehouse_id:
-            return {"error": "La ubicacion del reparto %s no pertenece a ningun almacen." % aguas_idreparto}
-
-        products_by_code = {}
-        sale_series = set()
-        if item_venta:
-            codes = {item[SALE_ITEMS.code] for item in item_venta}
-            products = self.env["product.product"].search([
-                ("default_code", "in", list(codes)),
-                ("product_tmpl_id.show_in_app", "=", True),
-                ("sale_ok", "=", True),
-            ], order="id")
-            for product in products:
-                products_by_code.setdefault(product.default_code, product)
-
-            missing_codes = codes - set(products_by_code)
-            if missing_codes:
-                return {"error": "No existen productos con los codigos: %s" % ", ".join(sorted(missing_codes))}
-
-            error = validate_tipo(item_venta, products_by_code).message()
-            if error:
-                return {"error": error}
-
-            series_errors, sale_series = validate_series(item_venta, products_by_code)
-            error = series_errors.message()
-            if error:
-                return {"error": error}
-
-        # Retiro y recambio comparten productos y envases del cliente: se buscan
-        # y validan juntos, porque la demanda sobre el cliente (retiro + recibido) se suma.
-        # La venta en comodato tambien entra: necesita el estado del cliente para
-        # calcular su retiro automatico.
-        comodato_products = comodato_sale_products(item_venta, products_by_code) if item_venta else {}
-        container_products = {}
-        customer_lots = {}
-        delivered_series = set()
-        comodato_items = []
-        if item_retiro or item_recambio or comodato_products:
-            flows = [
-                (spec, items)
-                for spec, items in ((WITHDRAWAL_ITEMS, item_retiro), (REPLACEMENT_ITEMS, item_recambio))
-                if items
-            ]
-            codes = set()
-            for spec, items in flows:
-                for item in items:
-                    codes.add(item[spec.code])
-            container_products = self._withdrawal_products(codes)
-            missing_codes = codes - set(container_products)
-            if missing_codes:
-                flow_names = " o ".join(
-                    name for name, items in (("retiro", item_retiro), ("recambio", item_recambio)) if items
-                )
-                return {"error": "No existen productos de %s con los codigos: %s" % (flow_names, ", ".join(sorted(missing_codes)))}
-            # Los de la venta en comodato se suman para entrar al snapshot del cliente
-            # y para que la fase 5 los encuentre al armar el picking.
-            for code, product in comodato_products.items():
-                container_products.setdefault(code, product)
-
-            for spec, items in flows:
-                error = (
-                    validate_is_container(items, container_products, spec).message()
-                    or validate_allows_replacement(items, container_products, spec).message()
-                    or validate_tipo(items, container_products, spec).message()
-                )
-                if error:
-                    return {"error": error}
-
-            withdrawal_series, received_series = set(), set()
-            if item_retiro:
-                series_errors, withdrawal_series = validate_series(item_retiro, container_products, WITHDRAWAL_ITEMS)
-                error = series_errors.message()
-                if error:
-                    return {"error": error}
-            if item_recambio:
-                series_errors, delivered_series = validate_series(item_recambio, container_products, REPLACEMENT_ITEMS)
-                error = series_errors.message()
-                if error:
-                    return {"error": error}
-                series_errors, received_series = validate_series(
-                    item_recambio, container_products, REPLACEMENT_ITEMS, REPLACEMENT_ITEMS.series_received,
-                )
-                error = series_errors.message()
-                if error:
-                    return {"error": error}
-
-            # Una serie no puede estar en dos lados de la request a la vez.
-            error = (
-                validate_series_overlap(
-                    delivered_series, received_series,
-                    REPLACEMENT_ITEMS.series, REPLACEMENT_ITEMS.series_received,
-                ).message()
-                or validate_series_overlap(
-                    withdrawal_series, received_series,
-                    WITHDRAWAL_ITEMS.series, REPLACEMENT_ITEMS.series_received,
-                ).message()
-                or validate_series_overlap(
-                    sale_series, delivered_series,
-                    SALE_ITEMS.series, REPLACEMENT_ITEMS.series,
-                ).message()
-            )
-            if error:
-                return {"error": error}
-
-            demands = []
-            if item_retiro:
-                demands.append((WITHDRAWAL_ITEMS, WITHDRAWAL_ITEMS.series, item_retiro))
-            if item_recambio:
-                demands.append((REPLACEMENT_ITEMS, REPLACEMENT_ITEMS.series_received, item_recambio))
-            products_to_check = self.env["product.product"].union(*container_products.values()) # recordset de envases involucrados
-            containers = self._customer_containers(cliente, products_to_check)
-            error = validate_customer_availability(demands, container_products, containers).message()
-            if error:
-                return {"error": error}
-            customer_lots = containers.lots
-
-            # Retiro automatico de la venta en comodato: lo explicito va primero
-            # (ya validado arriba) y el automatico toma lo que le queda al cliente.
-            if comodato_products:
-                comodato_items = comodato_withdrawal_items(
-                    item_venta, products_by_code, containers,
-                    requested_quantity(demands, container_products),
-                )
-
-        # Lotes de las series de la venta y del envase entregado: una sola busqueda.
-        lot_by_key = {}
-        requested_series = sale_series | delivered_series
-        if requested_series:
-            lots = self.env["stock.lot"].search(Domain.OR(
-                [("product_id", "=", product_id), ("name", "=", serie)]
-                for product_id, serie in requested_series
-            ), order="id desc")
-            lot_by_key = {(lot.product_id.id, lot.name): lot for lot in lots}
-            missing_series = requested_series - set(lot_by_key)
-            if missing_series:
-                code_by_product_id = {
-                    product.id: code
-                    for code, product in [*products_by_code.items(), *container_products.items()]
-                }
-                unknown_series = sorted(
-                    "%s (%s)" % (serie, code_by_product_id[product_id])
-                    for product_id, serie in missing_series
-                )
-                return {"error": "No existen numeros de serie: %s" % ", ".join(unknown_series)}
-
-        # El envase entregado no puede ser ya de un cliente (incluido este).
-        if delivered_series:
-            assigned = self.env["water.container"].search([
-                ("lot_id", "in", [lot_by_key[key].id for key in delivered_series]),
-                ("quantity", ">", 0),
-            ])
-            if assigned:
-                return {"error": "Series entregadas ya asignadas a un cliente: %s" % ", ".join(sorted(
-                    "%s (%s)" % (container.lot_id.name, container.partner_id.customer_code or container.partner_id.display_name)
-                    for container in assigned
-                ))}
+        items, error = self._validate_operation_items(cliente, ubicacion, item_venta, item_retiro, item_recambio)
+        if error:
+            return {"error": error}
 
         # Cobranza: diarios, numero del recibo y periodo contable. Solo lee.
         collection = {}
@@ -365,6 +220,7 @@ class IvessOperationDelivery(models.AbstractModel):
 
         # Fase 5: escribir. Desde aca los fallos ya no cortan el flujo: se
         # informan como warning. Venta, retiro y despues la linea del recorrido.
+        # Venta y pickings quedan en borrador: se confirman y validan al cerrar el recorrido.
         vals = {
             "no_purchase_reason_id": motivo_no_compra.id,
             "visit_date_hour": visit_date_hour,
@@ -375,19 +231,17 @@ class IvessOperationDelivery(models.AbstractModel):
             "app_user": usuario_reparto,
         }
 
-        outcome = SaleOutcome(self.env["sale.order"], self.env["stock.picking"]) # vacio: visita sin venta
+        sale_order = self.env["sale.order"]  # vacio: visita sin venta
         if item_venta:
-            outcome = self._process_sale(
-                cliente, reparto, recorrido, item_venta, products_by_code, lot_by_key,
+            sale_order = self._create_sale_order(
+                cliente, reparto, recorrido, item_venta, items.products_by_code, items.sale_containers, items.lot_by_key,
             )
-            vals["sale_order_id"] = outcome.order.id
-            if outcome.picking:
-                vals["stock_picking_id"] = outcome.picking.id
+            vals["sale_order_id"] = sale_order.id
 
         withdrawal_outcome = PickingOutcome(self.env["stock.picking"])
         if item_retiro:
             withdrawal_outcome = self._process_withdrawal(
-                cliente, reparto, item_retiro, container_products, customer_lots,
+                cliente, reparto, item_retiro, items.container_products, items.customer_lots,
             )
             if withdrawal_outcome.picking:
                 vals["withdrawal_picking_id"] = withdrawal_outcome.picking.id
@@ -395,10 +249,9 @@ class IvessOperationDelivery(models.AbstractModel):
         # Retiro automatico de la venta en comodato: picking aparte del retiro que
         # informa la app, para distinguirlos en la linea.
         comodato_outcome = PickingOutcome(self.env["stock.picking"])
-        if comodato_items:
+        if items.comodato_items:
             comodato_outcome = self._process_withdrawal(
-                cliente, reparto, comodato_items, container_products, customer_lots,
-                label="retiro automatico por venta en comodato",
+                cliente, reparto, items.comodato_items, items.container_products, items.customer_lots,
             )
             if comodato_outcome.picking:
                 vals["comodato_withdrawal_picking_id"] = comodato_outcome.picking.id
@@ -409,7 +262,7 @@ class IvessOperationDelivery(models.AbstractModel):
         )
         if item_recambio:
             replacement_outcome = self._process_replacement(
-                cliente, reparto, item_recambio, container_products, customer_lots, lot_by_key,
+                cliente, reparto, item_recambio, items.container_products, items.customer_lots, items.lot_by_key,
             )
             vals["replacement_reason_id"] = motivo_recambio.id
             if replacement_outcome.out.picking:
@@ -437,8 +290,186 @@ class IvessOperationDelivery(models.AbstractModel):
 
         # Fase 6: respuesta
         return self._build_response(
-            linea, outcome, withdrawal_outcome, comodato_outcome, replacement_outcome, collection_outcome,
+            linea, sale_order, withdrawal_outcome, comodato_outcome, replacement_outcome, collection_outcome,
         )
+
+    def _validate_operation_items(self, cliente, ubicacion, item_venta, item_retiro, item_recambio):
+        """Valida venta, retiro y recambio contra la base (productos, series y
+        envases del cliente) y resuelve lo que hace falta para crearlos. Solo
+        lee: un error se devuelve sin escribir. Lo comparten send_operation y
+        update_operation. Devuelve (OperationItems, error)."""
+        if (item_venta or item_retiro or item_recambio) and not ubicacion.warehouse_id:
+            return None, "La ubicacion del reparto %s no pertenece a ningun almacen." % ubicacion.aguas_idreparto
+
+        products_by_code = {}
+        sale_containers = {}  # {codigo: producto envase}: el componente retornable si el producto es un kit
+        sale_series = set()
+        if item_venta:
+            codes = {item[SALE_ITEMS.code] for item in item_venta}
+            products = self.env["product.product"].search([
+                ("default_code", "in", list(codes)),
+                ("product_tmpl_id.show_in_app", "=", True),
+                ("sale_ok", "=", True),
+            ], order="id")
+            for product in products:
+                products_by_code.setdefault(product.default_code, product)
+
+            missing_codes = codes - set(products_by_code)
+            if missing_codes:
+                return None, "No existen productos con los codigos: %s" % ", ".join(sorted(missing_codes))
+
+            # El botellon es un kit: el tipo de envase y el estado salen de su componente retornable
+            sale_containers, error = self._container_products(products_by_code)
+            if error:
+                return None, error
+
+            error = validate_tipo(item_venta, sale_containers).message()
+            if error:
+                return None, error
+
+            series_errors, sale_series = validate_series(item_venta, products_by_code)
+            error = series_errors.message()
+            if error:
+                return None, error
+
+        # Retiro y recambio comparten productos y envases del cliente: se buscan
+        # y validan juntos, porque la demanda sobre el cliente (retiro + recibido) se suma.
+        # La venta en comodato tambien entra: necesita el estado del cliente para
+        # calcular su retiro automatico.
+        comodato_products = comodato_sale_products(item_venta, sale_containers) if item_venta else {}
+        container_products = {}
+        customer_lots = {}
+        delivered_series = set()
+        comodato_items = []
+        if item_retiro or item_recambio or comodato_products:
+            flows = [
+                (spec, items)
+                for spec, items in ((WITHDRAWAL_ITEMS, item_retiro), (REPLACEMENT_ITEMS, item_recambio))
+                if items
+            ]
+            codes = set()
+            for spec, items in flows:
+                for item in items:
+                    codes.add(item[spec.code])
+            # flow_products: el producto como lo manda la app (kit o envase); de el sale
+            # allows_replacement. container_products: el producto envase (el componente
+            # retornable si es un kit); de el sale todo lo demas.
+            flow_products = self._withdrawal_products(codes)
+            missing_codes = codes - set(flow_products)
+            if missing_codes:
+                flow_names = " o ".join(
+                    name for name, items in (("retiro", item_retiro), ("recambio", item_recambio)) if items
+                )
+                return None, "No existen productos de %s con los codigos: %s" % (flow_names, ", ".join(sorted(missing_codes)))
+            container_products, error = self._container_products(flow_products)
+            if error:
+                return None, error
+            # Los de la venta en comodato se suman para entrar al snapshot del cliente
+            # y para que la fase 5 los encuentre al armar el picking.
+            for code, product in comodato_products.items():
+                container_products.setdefault(code, product)
+
+            for spec, items in flows:
+                error = (
+                    validate_is_container(items, container_products, spec).message()
+                    or validate_allows_replacement(items, flow_products, spec).message()
+                    or validate_tipo(items, container_products, spec).message()
+                )
+                if error:
+                    return None, error
+
+            withdrawal_series, received_series = set(), set()
+            if item_retiro:
+                series_errors, withdrawal_series = validate_series(item_retiro, container_products, WITHDRAWAL_ITEMS)
+                error = series_errors.message()
+                if error:
+                    return None, error
+            if item_recambio:
+                series_errors, delivered_series = validate_series(item_recambio, container_products, REPLACEMENT_ITEMS)
+                error = series_errors.message()
+                if error:
+                    return None, error
+                series_errors, received_series = validate_series(
+                    item_recambio, container_products, REPLACEMENT_ITEMS, REPLACEMENT_ITEMS.series_received,
+                )
+                error = series_errors.message()
+                if error:
+                    return None, error
+
+            # Una serie no puede estar en dos lados de la request a la vez.
+            error = (
+                validate_series_overlap(
+                    delivered_series, received_series,
+                    REPLACEMENT_ITEMS.series, REPLACEMENT_ITEMS.series_received,
+                ).message()
+                or validate_series_overlap(
+                    withdrawal_series, received_series,
+                    WITHDRAWAL_ITEMS.series, REPLACEMENT_ITEMS.series_received,
+                ).message()
+                or validate_series_overlap(
+                    sale_series, delivered_series,
+                    SALE_ITEMS.series, REPLACEMENT_ITEMS.series,
+                ).message()
+            )
+            if error:
+                return None, error
+
+            demands = []
+            if item_retiro:
+                demands.append((WITHDRAWAL_ITEMS, WITHDRAWAL_ITEMS.series, item_retiro))
+            if item_recambio:
+                demands.append((REPLACEMENT_ITEMS, REPLACEMENT_ITEMS.series_received, item_recambio))
+            products_to_check = self.env["product.product"].union(*container_products.values()) # recordset de envases involucrados
+            containers = self._customer_containers(cliente, products_to_check)
+            error = validate_customer_availability(demands, container_products, containers).message()
+            if error:
+                return None, error
+            customer_lots = containers.lots
+
+            # Retiro automatico de la venta en comodato: lo explicito va primero
+            # (ya validado arriba) y el automatico toma lo que le queda al cliente.
+            if comodato_products:
+                comodato_items = comodato_withdrawal_items(
+                    item_venta, sale_containers, containers,
+                    requested_quantity(demands, container_products),
+                )
+
+        # Lotes de las series de la venta y del envase entregado: una sola busqueda.
+        lot_by_key = {}
+        requested_series = sale_series | delivered_series
+        if requested_series:
+            lots = self.env["stock.lot"].search(Domain.OR(
+                [("product_id", "=", product_id), ("name", "=", serie)]
+                for product_id, serie in requested_series
+            ), order="id desc")
+            lot_by_key = {(lot.product_id.id, lot.name): lot for lot in lots}
+            missing_series = requested_series - set(lot_by_key)
+            if missing_series:
+                code_by_product_id = {
+                    product.id: code
+                    for code, product in [*products_by_code.items(), *container_products.items()]
+                }
+                unknown_series = sorted(
+                    "%s (%s)" % (serie, code_by_product_id[product_id])
+                    for product_id, serie in missing_series
+                )
+                return None, "No existen numeros de serie: %s" % ", ".join(unknown_series)
+
+        # El envase entregado no puede ser ya de un cliente (incluido este).
+        if delivered_series:
+            assigned = self.env["water.container"].search([
+                ("lot_id", "in", [lot_by_key[key].id for key in delivered_series]),
+                ("quantity", ">", 0),
+            ])
+            if assigned:
+                return None, "Series entregadas ya asignadas a un cliente: %s" % ", ".join(sorted(
+                    "%s (%s)" % (container.lot_id.name, container.partner_id.customer_code or container.partner_id.display_name)
+                    for container in assigned
+                ))
+
+        return OperationItems(
+            products_by_code, sale_containers, container_products, customer_lots, lot_by_key, comodato_items,
+        ), False
 
     def _resolve_route_line(self, recorrido, cliente, fuera_ruta, visit_date_hour):
         """Elige la linea del recorrido para la visita. Devuelve
@@ -663,40 +694,28 @@ class IvessOperationDelivery(models.AbstractModel):
             return str(e)
         return False
 
-    def _process_withdrawal(self, cliente, reparto, items, products_by_code, lot_by_key,
-                            spec=WITHDRAWAL_ITEMS, series_key=None, label="retiro"):
-        """Crea el picking de entrada (cliente al camion) del retiro, o del lado
-        recibido del recambio (spec, series_key y label), lo confirma y lo
-        valida; cada etapa va en su propio savepoint y los fallos se informan
-        como warning sin tumbar la visita. Si falla la creacion no queda
-        picking. Si falla la confirmacion el picking queda en borrador,
-        vinculado a la linea y con una nota con el error y los datos. Si falla
-        la validacion queda asignado."""
-        outcome = PickingOutcome(self.env["stock.picking"])
+    def _process_withdrawal(self, cliente, reparto, items, products_by_code, customer_lots,
+                            spec=WITHDRAWAL_ITEMS, series_key=None, picking=None):
+        """Crea en borrador el picking de entrada (cliente al camion) del retiro,
+        o del lado recibido del recambio (spec y series_key). Si falla la creacion se
+        deshace y se informa como warning.
+        customer_lots: lotes de los envases del cliente, {(template, serie): lote},
+        como lo arma _customer_containers.
+        picking: picking en borrador a reemplazar en vez de crear uno (update_operation).
+        Si falla se deshace el reemplazo y queda con su contenido anterior."""
+        outcome = PickingOutcome(picking or self.env["stock.picking"])
         wanted = self._group_withdrawal_items(items, products_by_code, spec, series_key)
         try:
             with self.env.cr.savepoint():
-                outcome.picking = self._create_withdrawal_picking(cliente, reparto, wanted)
+                outcome.picking = self._create_container_picking(
+                    reparto.location_id.warehouse_id.in_type_id,
+                    cliente, cliente.property_stock_customer, reparto.location_id, wanted,
+                    lot_field="lot_ids",
+                    lot_of=lambda product, serie: customer_lots[(product.product_tmpl_id.id, serie)],
+                    picking=picking,
+                )
         except UserError as e:
             outcome.create_error = str(e)
-            return outcome
-        try:
-            with self.env.cr.savepoint():
-                self._confirm_withdrawal_picking(outcome.picking, wanted, lot_by_key)
-        except UserError as e:
-            outcome.confirm_error = str(e)
-            # Fuera del savepoint: la nota debe persistir aunque la confirmacion se revierta
-            outcome.picking.message_post(
-                body="La confirmacion automatica desde la app fallo y el picking quedo en borrador: %s. Datos del %s: %s" % (
-                    e, label, self._describe_withdrawal(wanted),
-                )
-            )
-            return outcome
-        outcome.validate_error = self._validate_picking(outcome.picking)
-        if outcome.validate_error:
-            outcome.picking.message_post(
-                body="La validacion automatica desde la app fallo y el picking quedo sin validar: %s" % outcome.validate_error
-            )
         return outcome
 
     def _group_withdrawal_items(self, items, products_by_code, spec=WITHDRAWAL_ITEMS, series_key=None):
@@ -717,87 +736,73 @@ class IvessOperationDelivery(models.AbstractModel):
             entry["series"] += item.get(series_key) or []
         return wanted
 
-    def _describe_withdrawal(self, wanted):
-        """Texto con los datos del retiro, para la nota del picking."""
-        parts = []
-        for (_product_id, state), entry in wanted.items():
-            text = "%s x%s" % (entry["product"].default_code, entry["qty"])
-            if state:
-                text += " (%s)" % state
-            if entry["series"]:
-                text += " series: %s" % ", ".join(entry["series"])
-            parts.append(text)
-        return "; ".join(parts)
-
-    def _create_withdrawal_picking(self, cliente, reparto, wanted):
-        """Picking de recepcion del cliente al camion, sin vinculo con la venta,
-        en borrador y con un move por (producto, estado). wanted: ver
-        _group_withdrawal_items."""
-        return self._create_container_picking(
-            reparto.location_id.warehouse_id.in_type_id,
-            cliente, cliente.property_stock_customer, reparto.location_id, wanted,
-        )
-
-    def _create_container_picking(self, picking_type, cliente, location, location_dest, wanted):
+    def _create_container_picking(self, picking_type, cliente, location, location_dest, wanted,
+                                  lot_field, lot_of, picking=None):
         """Picking de envases entre location y location_dest, en borrador y con
         un move por (producto, estado). Patron de
-        water.container.transfer._create_done_picking."""
-        picking = self.env["stock.picking"].create({
-            "picking_type_id": picking_type.id,
-            "partner_id": cliente.id,
+        water.container.transfer._create_done_picking.
+        lot_field: nombre del campo del move donde se guardan las series. Lo
+        elige cada caso: "lot_ids" en un picking de entrada (en borrador no
+        reserva nada) y "requested_lot_ids" en uno de salida (lot_ids reservaria
+        el stock y sacaria el move de borrador).
+        lot_of(producto, serie) -> lote: como buscar el lote de cada serie.
+        Las series se asignan despues del create: con lot_ids en el create el
+        picking nace asignado y no en borrador; con un write posterior queda en
+        borrador y la confirmacion conserva las series.
+        wanted: ver _group_withdrawal_items.
+        picking: un picking en borrador existente. Con el no se crea otro:
+        se reemplazan sus moves por los nuevos y se conserva el picking y su id."""
+        moves = [Command.create({
+            "product_id": product.id,
+            "product_uom_qty": entry["qty"],
+            "product_uom": product.uom_id.id,
             "location_id": location.id,
             "location_dest_id": location_dest.id,
-            "move_ids": [Command.create({
-                "product_id": product.id,
-                "product_uom_qty": entry["qty"],
-                "product_uom": product.uom_id.id,
+            "container_state": state,
+        }) for (_product_id, state), entry in wanted.items() for product in [entry["product"]]]
+        if picking:
+            picking.write({"move_ids": [Command.clear(), *moves]})
+        else:
+            picking = self.env["stock.picking"].create({
+                "picking_type_id": picking_type.id,
+                "partner_id": cliente.id,
                 "location_id": location.id,
                 "location_dest_id": location_dest.id,
-                "container_state": state,
-            }) for (_product_id, state), entry in wanted.items() for product in [entry["product"]]],
-        })
-        return picking
-
-    def _confirm_withdrawal_picking(self, picking, wanted, lot_by_key):
-        """Confirma el picking y fija lotes o cantidades de cada move, dejandolo
-        listo para validar. lot_by_key: {(product_template_id, serie): lote},
-        como lo arma _customer_containers."""
-        picking.action_confirm()
+                "move_ids": moves,
+            })
         for move in picking.move_ids:
             entry = wanted[(move.product_id.id, move.container_state or False)]
-            # Con serie se fija cada unidad por su lote; sin serie, la cantidad.
-            if move.has_tracking == "serial":
-                move.lot_ids = [Command.set([
-                    lot_by_key[(move.product_id.product_tmpl_id.id, serie)].id for serie in entry["series"]
-                ])]
-            else:
-                move.quantity = entry["qty"]
-            move.picked = True
+            if entry["series"]:
+                move[lot_field] = [Command.set([lot_of(move.product_id, serie).id for serie in entry["series"]])]
+        return picking
 
-    def _process_replacement(self, cliente, reparto, item_recambio, products_by_code, customer_lots, lot_by_key):
-        """Recambio de envases: dos pickings por visita. Primero la salida
-        (envase entregado, camion al cliente) y despues la entrada (envase
-        recibido, cliente al camion): asi lo recibido no tapa una falta de
-        stock del entregado. Cada picking falla por separado, sin tumbar al otro.
+    def _process_replacement(self, cliente, reparto, item_recambio, products_by_code, customer_lots, lot_by_key,
+                             out_picking=None, in_picking=None):
+        """Recambio de envases: dos pickings en borrador por visita. La salida
+        (envase entregado, camion al cliente) y la entrada (envase recibido,
+        cliente al camion). Cada uno falla por separado, sin tumbar al otro.
         customer_lots: lotes de los envases del cliente (para el recibido);
-        lot_by_key: lotes de las series entregadas."""
-        out = self._process_replacement_out(cliente, reparto, item_recambio, products_by_code, lot_by_key)
+        lot_by_key: lotes de las series entregadas.
+        out_picking, in_picking: pickings en borrador a reemplazar en vez de crear
+        (update_operation)."""
+        out = self._process_replacement_out(
+            cliente, reparto, item_recambio, products_by_code, lot_by_key, picking=out_picking,
+        )
         in_ = self._process_withdrawal(
             cliente, reparto, item_recambio, products_by_code, customer_lots,
-            spec=REPLACEMENT_ITEMS, series_key=REPLACEMENT_ITEMS.series_received, label="recambio (envase recibido)",
+            spec=REPLACEMENT_ITEMS, series_key=REPLACEMENT_ITEMS.series_received, picking=in_picking,
         )
         return ReplacementOutcome(out, in_)
 
-    def _process_replacement_out(self, cliente, reparto, item_recambio, products_by_code, lot_by_key):
-        """Picking de salida del recambio. Como el retiro: cada etapa en su
-        savepoint y los fallos son warning. Sin stock del entregado en el
-        camion no se fuerza (allow_sale_without_stock es solo de la venta): el
-        picking queda en borrador, sin confirmar ni reservar, con una nota.
-        Confirmarlo con faltante no sirve: al validar la entrada del recambio,
-        Odoo reserva solo todo move confirmado del mismo producto en el camion
-        (stock.move._trigger_assign) y la salida reservaria el envase recien
-        recibido u otra serie."""
-        outcome = PickingOutcome(self.env["stock.picking"])
+    def _process_replacement_out(self, cliente, reparto, item_recambio, products_by_code, lot_by_key, picking=None):
+        """Crea en borrador el picking de salida del recambio (camion al cliente).
+        No lo confirma, no reserva ni controla el stock: eso pasa al cerrar el
+        recorrido. Las series entregadas van en requested_lot_ids, porque con
+        lot_ids el move reservaria el stock y dejaria de ser borrador. Si falla
+        la creacion se deshace y se informa como warning.
+        lot_by_key: {(producto, serie): lote} de las series entregadas.
+        picking: picking en borrador a reemplazar en vez de crear uno (update_operation)."""
+        outcome = PickingOutcome(picking or self.env["stock.picking"])
         wanted = self._group_withdrawal_items(
             item_recambio, products_by_code, REPLACEMENT_ITEMS, REPLACEMENT_ITEMS.series,
         )
@@ -806,85 +811,13 @@ class IvessOperationDelivery(models.AbstractModel):
                 outcome.picking = self._create_container_picking(
                     reparto.location_id.warehouse_id.out_type_id,
                     cliente, reparto.location_id, cliente.property_stock_customer, wanted,
+                    lot_field="requested_lot_ids",
+                    lot_of=lambda product, serie: lot_by_key[(product.id, serie)],
+                    picking=picking,
                 )
         except UserError as e:
             outcome.create_error = str(e)
-            return outcome
-        shortage = self._replacement_out_shortage(wanted, lot_by_key, reparto.location_id)
-        if shortage:
-            outcome.validate_error = "Stock insuficiente en la ubicacion del reparto para el envase entregado (%s)" % shortage
-            outcome.picking.message_post(
-                body="Stock insuficiente en la ubicacion del reparto: el picking quedo en borrador, sin reservar. %s. Datos del recambio (envase entregado): %s" % (
-                    shortage, self._describe_withdrawal(wanted),
-                )
-            )
-            return outcome
-        try:
-            with self.env.cr.savepoint():
-                self._reserve_replacement_out_picking(outcome.picking, wanted, lot_by_key)
-        except UserError as e:
-            outcome.confirm_error = str(e)
-            outcome.picking.message_post(
-                body="La confirmacion automatica desde la app fallo y el picking quedo en borrador: %s. Datos del recambio (envase entregado): %s" % (
-                    e, self._describe_withdrawal(wanted),
-                )
-            )
-            return outcome
-        outcome.validate_error = self._validate_picking(outcome.picking)
-        if outcome.validate_error:
-            outcome.picking.message_post(
-                body="La validacion automatica desde la app fallo y el picking quedo sin validar: %s" % outcome.validate_error
-            )
         return outcome
-
-    def _replacement_out_shortage(self, wanted, lot_by_key, location):
-        """Texto con lo que falta en el camion para entregar lo pedido, o False
-        si alcanza. Con serie se mira cada serie pedida; sin serie, la cantidad
-        por producto (suma de sus estados). Solo lee."""
-        quant = self.env["stock.quant"]
-        missing = []
-        needed = {}  # {product: cantidad}, solo productos sin serie
-        for entry in wanted.values():
-            product = entry["product"]
-            if product.tracking == "serial":
-                for serie in entry["series"]:
-                    if quant._get_available_quantity(product, location, lot_id=lot_by_key[(product.id, serie)]) < 1:
-                        missing.append("%s: la serie %s no esta disponible" % (product.default_code, serie))
-            else:
-                needed[product] = needed.get(product, 0) + entry["qty"]
-        for product, qty in needed.items():
-            available = quant._get_available_quantity(product, location)
-            if available < qty:
-                missing.append("%s: se entregan %s y hay %s" % (product.default_code, qty, available))
-        return "; ".join(missing)
-
-    def _reserve_replacement_out_picking(self, picking, wanted, lot_by_key):
-        """Confirma el picking y reserva en la ubicacion del camion, dejandolo
-        listo para validar. Con serie fija cada unidad pedida por su lote:
-        action_assign reserva cualquier serie del camion (como
-        logistic_custom_ivess.StockMove._action_assign corrige en la venta).
-        Solo se llama con stock suficiente (_replacement_out_shortage); si aun
-        asi algun move no queda reservado, UserError y el savepoint del
-        llamador lo deja en borrador. lot_by_key: {(product_id, serie): lote}."""
-        picking.action_confirm()
-        picking.action_assign()
-        for move in picking.move_ids.filtered(lambda m: m.has_tracking == "serial"):
-            entry = wanted[(move.product_id.id, move.container_state or False)]
-            requested = self.env["stock.lot"].browse([lot_by_key[(move.product_id.id, serie)].id for serie in entry["series"]])
-            # Series pedidas con stock libre en el camion, mas las que el move ya reservo
-            free_quants = self.env["stock.quant"]._gather(move.product_id, move.location_id).filtered(
-                lambda q: q.lot_id in requested and q.available_quantity > 0
-            )
-            available = free_quants.lot_id | (requested & move.move_line_ids.lot_id)
-            if set(available.ids) != set(move.lot_ids.ids):
-                move.lot_ids = available
-            # Se suelta la reserva de una serie que no se pidio
-            move.move_line_ids.filtered(lambda ml: ml.lot_id not in requested).unlink()
-            move._recompute_state()
-        not_assigned = picking.move_ids.filtered(lambda m: m.state != "assigned")
-        if not_assigned:
-            raise UserError("No se pudo reservar en el camion: %s" % ", ".join(not_assigned.product_id.mapped("default_code")))
-        picking.move_ids.picked = True
 
     def _withdrawal_products(self, codes):
         """Productos de retiro y recambio por default_code, sin filtrar show_in_app
@@ -895,6 +828,35 @@ class IvessOperationDelivery(models.AbstractModel):
         for product in candidates:
             products_by_code.setdefault(product.default_code, product)
         return products_by_code
+
+    def _container_products(self, products_by_code):
+        """Producto que hace de envase de cada producto de la request. Devuelve
+        ({default_code: producto_envase}, error).
+
+        El botellon es un kit (BoM phantom): el producto que manda la app es el
+        kit, pero el envase retornable (el que tiene is_returnable, tipo de
+        envase y water.container) es su componente. Para un kit con exactamente
+        un componente retornable se devuelve ese componente. Para cualquier otro
+        producto (envase comun, frio/calor, kit sin componente retornable, promo)
+        se devuelve el mismo producto.
+
+        Con mas de un componente retornable es un error de configuracion: se
+        devuelve ({}, mensaje). Solo lee."""
+        products = self.env["product.product"].union(*products_by_code.values())
+        # sudo como mrp al explotar el kit: el usuario del servicio no tiene por que leer BoMs
+        boms = self.env["mrp.bom"].sudo()._bom_find(products, company_id=self.env.company.id, bom_type="phantom")
+        container_by_code = {}
+        for code, product in products_by_code.items():
+            bom = boms.get(product)
+            if not bom or product.is_promo:
+                container_by_code[code] = product
+                continue
+            returnable = bom.bom_line_ids.product_id.filtered(lambda p: p.product_tmpl_id.is_returnable)
+            if len(returnable) > 1:
+                return {}, "El producto %s tiene mas de un componente retornable en su lista de materiales." % code
+            # browse con el env del servicio: el componente no debe quedar con sudo
+            container_by_code[code] = self.env["product.product"].browse(returnable.id) if returnable else product
+        return container_by_code, False
 
     def _customer_containers(self, cliente, products):
         """Lee una sola vez los envases del cliente para los productos dados.
@@ -917,35 +879,19 @@ class IvessOperationDelivery(models.AbstractModel):
                 lot_states[lot_key] = container.state
         return CustomerContainers(quantity, lots, lot_states)
 
-    def _process_sale(self, cliente, reparto, recorrido, item_venta, products_by_code, lot_by_key):
-        """Crea la venta, la confirma y prepara y valida su picking.
-        Confirmar y validar son best effort: la venta ya ocurrio, asi que si
-        fallan se registra el error y se sigue."""
-        order = self._create_sale_order(
-            cliente, reparto, recorrido, item_venta, products_by_code, lot_by_key,
-        )
-        outcome = SaleOutcome(order, self.env["stock.picking"])
-        outcome.confirm_error = self._confirm_sale_order(order)
-        outcome.picking = order.picking_ids.filtered(lambda p: p.picking_type_code == "outgoing")[:1]
-        if outcome.picking:
-            outcome.validate_error = (
-                self._prepare_picking(outcome.picking, reparto)
-                or self._validate_picking(outcome.picking)
-            )
-            if outcome.validate_error:
-                outcome.picking.message_post(
-                    body="La validacion automatica desde la app fallo y el picking quedo sin validar: %s" % outcome.validate_error
-                )
-        return outcome
-
-    def _create_sale_order(self, cliente, reparto, recorrido, item_venta, products_by_code, lot_by_key):
+    def _create_sale_order(self, cliente, reparto, recorrido, item_venta, products_by_code, sale_containers, lot_by_key,
+                           order=None):
+        """Crea el pedido de venta en borrador. Con order (un pedido en borrador
+        existente) no crea otro: reemplaza sus lineas por las nuevas y conserva
+        el pedido y su id."""
         # El precio de la app es absoluto: discount en 0 evita que
         # pricelist_custom aplique el descuento del cliente encima.
         order_lines = []
         for item in item_venta:
-            product = products_by_code[item[SALE_ITEMS.code]]
+            product = products_by_code[item[SALE_ITEMS.code]]   # la linea es del producto vendido (el kit)
             container_state = False
-            if requires_container_state(product):
+            # el estado de envase lo decide el envase (el componente retornable si es un kit)
+            if requires_container_state(sale_containers[item[SALE_ITEMS.code]]):
                 container_state = CONTAINER_STATE[item[SALE_ITEMS.tipo]]
             order_lines.append(Command.create({
                 "product_id": product.id,
@@ -955,6 +901,9 @@ class IvessOperationDelivery(models.AbstractModel):
                 "container_state": container_state,
                 "serial_lot_ids": [Command.set([lot_by_key[(product.id, serie)].id for serie in item.get(SALE_ITEMS.series) or []])],
             }))
+        if order:
+            order.write({"order_line": [Command.clear(), *order_lines]})
+            return order
         order = self.env["sale.order"].create({
             "partner_id": cliente.id,
             "warehouse_id": reparto.location_id.warehouse_id.id,
@@ -963,98 +912,19 @@ class IvessOperationDelivery(models.AbstractModel):
         })
         return order
 
-    def _confirm_sale_order(self, order):
-        """Si la confirmacion falla (casi siempre por configuracion de Odoo,
-        no por los datos enviados) se deshace solo ella y la orden queda en
-        borrador. Devuelve el error o False."""
-        try:
-            with self.env.cr.savepoint():
-                order.action_confirm()
-        except UserError as e:
-            order.message_post(
-                body="La confirmacion automatica desde la app fallo y la orden quedo en borrador: %s" % e
-            )
-            return str(e)
-        return False
-
-    def _prepare_picking(self, picking, reparto):
-        """Pasa el picking a la ubicacion del camion. Devuelve el error si falta
-        stock y el reparto no permite vender sin stock; si lo permite, fuerza la
-        cantidad vendida. Va fuera de savepoint: son datos de la request y deben
-        persistir aunque la validacion falle."""
-        # La confirmacion reservo en el almacen: se libera y se reserva de nuevo.
-        # write() del picking propaga la ubicacion a sus moves.
-        picking.do_unreserve()
-        picking.write({"location_id": reparto.location_id.id})
-        picking.action_assign()
-        shortage = picking.move_ids.filtered(lambda m: m.state != "assigned")
-        if not shortage:
-            return False
-        if not reparto.allow_sale_without_stock:
-            return "Stock insuficiente en la ubicacion del reparto para completar el picking %s." % picking.name
-        picking.message_post(body="Stock insuficiente en la ubicacion del reparto: se forzo la cantidad vendida. %s" % "; ".join(
-            "%s: reservado %s de %s" % (move.product_id.display_name, move.quantity, move.product_uom_qty)
-            for move in shortage
-        ))
-        for move in shortage:
-            # Con serie se fuerza cada unidad con su serie: una linea sin serie
-            # no pasa el _sanity_check del picking.
-            if move.has_tracking == "serial" and move.sale_line_id.serial_lot_ids:
-                move.lot_ids = move.sale_line_id.serial_lot_ids
-            else:
-                move.quantity = move.product_uom_qty
-        return False
-
-    def _validate_picking(self, picking):
-        """Si la validacion falla se deshace solo ella: el picking queda sin
-        validar y vinculado. Devuelve el error o False."""
-        try:
-            with self.env.cr.savepoint():
-                # skip_backorder: sin esto button_validate devuelve el wizard de
-                # backorder. Puede devolver acciones de impresion, por eso el
-                # exito se verifica por el estado.
-                picking.with_context(
-                    skip_backorder=True,
-                    picking_ids_not_to_backorder=picking.ids,
-                ).button_validate()
-                if picking.state != "done":
-                    raise UserError("No se pudo validar el picking %s (estado: %s)." % (picking.name, picking.state))
-        except UserError as e:
-            return str(e)
-        return False
-
-    def _build_response(self, linea, sale_outcome, withdrawal_outcome, comodato_outcome, replacement_outcome, collection_outcome):
+    def _build_response(self, linea, sale_order, withdrawal_outcome, comodato_outcome, replacement_outcome, collection_outcome):
         result = {"success": True, "route_line_id": linea.id}
         warnings = []
-        if sale_outcome.order:
-            result["sale_order_id"] = sale_outcome.order.id
-            result["sale_order_confirmed"] = not sale_outcome.confirm_error
-            result["picking_validated"] = sale_outcome.picking.state == "done"
-            # Son excluyentes: sin confirmacion no hay picking que validar
-            if sale_outcome.confirm_error:
-                warnings.append("No se pudo confirmar la venta: %s" % sale_outcome.confirm_error)
-            elif sale_outcome.validate_error:
-                warnings.append("No se pudo validar el picking: %s" % sale_outcome.validate_error)
+        if sale_order:
+            result["sale_order_id"] = sale_order.id
         if withdrawal_outcome.picking or withdrawal_outcome.create_error:
             result["withdrawal_picking_id"] = withdrawal_outcome.picking.id
-            result["withdrawal_picking_validated"] = withdrawal_outcome.picking.state == "done"
-            # Son excluyentes: sin picking no hay que confirmar, y sin confirmar no hay que validar
             if withdrawal_outcome.create_error:
                 warnings.append("No se pudo crear el retiro de envases: %s" % withdrawal_outcome.create_error)
-            elif withdrawal_outcome.confirm_error:
-                warnings.append("No se pudo confirmar el picking de retiro (quedo en borrador): %s" % withdrawal_outcome.confirm_error)
-            elif withdrawal_outcome.validate_error:
-                warnings.append("No se pudo validar el picking de retiro: %s" % withdrawal_outcome.validate_error)
         if comodato_outcome.picking or comodato_outcome.create_error:
             result["comodato_withdrawal_picking_id"] = comodato_outcome.picking.id
-            result["comodato_withdrawal_picking_validated"] = comodato_outcome.picking.state == "done"
-            # Excluyentes, igual que en el retiro
             if comodato_outcome.create_error:
                 warnings.append("No se pudo crear el retiro automatico por venta en comodato: %s" % comodato_outcome.create_error)
-            elif comodato_outcome.confirm_error:
-                warnings.append("No se pudo confirmar el picking de retiro por venta en comodato (quedo en borrador): %s" % comodato_outcome.confirm_error)
-            elif comodato_outcome.validate_error:
-                warnings.append("No se pudo validar el picking de retiro por venta en comodato: %s" % comodato_outcome.validate_error)
         for key, outcome, label in (
             ("replacement_out", replacement_outcome.out, "entrega"),
             ("replacement_in", replacement_outcome.in_, "retiro"),
@@ -1062,14 +932,8 @@ class IvessOperationDelivery(models.AbstractModel):
             if not (outcome.picking or outcome.create_error):
                 continue
             result[key + "_picking_id"] = outcome.picking.id
-            result[key + "_picking_validated"] = outcome.picking.state == "done"
-            # Excluyentes, igual que en el retiro
             if outcome.create_error:
                 warnings.append("No se pudo crear el picking de recambio (%s): %s" % (label, outcome.create_error))
-            elif outcome.confirm_error:
-                warnings.append("No se pudo confirmar el picking de recambio (%s) (quedo en borrador): %s" % (label, outcome.confirm_error))
-            elif outcome.validate_error:
-                warnings.append("No se pudo validar el picking de recambio (%s): %s" % (label, outcome.validate_error))
         if collection_outcome.order or collection_outcome.create_error:
             result["payment_order_id"] = collection_outcome.order.id
             result["payment_order_validated"] = collection_outcome.order.state == "posted"
@@ -1089,20 +953,14 @@ class IvessOperationDelivery(models.AbstractModel):
         result = {"success": True, "retry": True, "route_line_id": linea.id}
         if linea.sale_order_id:
             result["sale_order_id"] = linea.sale_order_id.id
-            result["sale_order_confirmed"] = linea.sale_order_id.state == "sale"
-            result["picking_validated"] = linea.stock_picking_id.state == "done"
         if linea.withdrawal_picking_id:
             result["withdrawal_picking_id"] = linea.withdrawal_picking_id.id
-            result["withdrawal_picking_validated"] = linea.withdrawal_picking_id.state == "done"
         if linea.comodato_withdrawal_picking_id:
             result["comodato_withdrawal_picking_id"] = linea.comodato_withdrawal_picking_id.id
-            result["comodato_withdrawal_picking_validated"] = linea.comodato_withdrawal_picking_id.state == "done"
         if linea.replacement_out_picking_id:
             result["replacement_out_picking_id"] = linea.replacement_out_picking_id.id
-            result["replacement_out_picking_validated"] = linea.replacement_out_picking_id.state == "done"
         if linea.replacement_in_picking_id:
             result["replacement_in_picking_id"] = linea.replacement_in_picking_id.id
-            result["replacement_in_picking_validated"] = linea.replacement_in_picking_id.state == "done"
         if linea.cobranza_id:
             result["payment_order_id"] = linea.cobranza_id.id
             result["payment_order_validated"] = linea.cobranza_id.state == "posted"

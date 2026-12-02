@@ -10,7 +10,7 @@
                        invisible="not is_returnable"
                        domain="[('partner_id', '=', parent.partner_id)]"/>
                 <field name="container_state" optional="show"
-                       invisible="not is_returnable"/>
+                    invisible="not is_returnable"/>
             </xpath>
         </field>
     </record>
