@@ -5,13 +5,13 @@ Modifica una visita ya registrada con `send_operation`: reemplaza el contenido d
 ## Índice
 
 1. [Qué hace](#qué-hace)
-2. [URL, método y autenticación](#url-método-y-autenticación)
+2. [URL y método](#url-y-método)
 3. [Parámetros](#parámetros)
 4. [Respuesta](#respuesta)
 5. [Errores](#errores)
 6. [Qué crea o modifica en Odoo cada parámetro](#qué-crea-o-modifica-en-odoo-cada-parámetro)
 
-Este documento solo describe lo propio de `update_operation`. Lo que comparte con `send_operation` (ítems, tipos, errores de parámetros) se enlaza al [documento de `send_operation`](envio-movimientos-so.md) en lugar de repetirse.
+Este documento solo describe lo propio de `update_operation`. Lo que comparte con `send_operation` (ítems, errores de parámetros) se enlaza al [documento de `send_operation`](envio-movimientos-so.md) en lugar de repetirse. Lo común a todos los servicios (autenticación, tipos, errores HTTP) está en [api-json2.md](api-json2.md).
 
 ## Qué hace
 
@@ -29,7 +29,7 @@ Qué **no** modifica:
 
 | Dato | Por qué |
 |---|---|
-| Cabecera de la visita (fecha, horas, coordenadas, usuario, `motivo_no_compra`) | No se reciben. El tipo de visita (venta o no compra) lo define la visita original y no se puede cambiar. |
+| Cabecera de la visita (fecha, horas, coordenadas, usuario, `motivo_no_compra`) | No se reciben. |
 | Cliente | Es el de la visita original. |
 | Cobranza | Este servicio no la crea ni la modifica. |
 
@@ -42,17 +42,15 @@ Cuándo se rechaza: si la visita ya no se puede modificar. Es el caso de un reco
 
 Todas las validaciones se hacen **antes de escribir** en la base. Si una falla, el servicio responde con un error y no modifica nada. Una vez que empieza a escribir, un remito que no se puede reemplazar no corta la operación: queda como estaba y se informa como `warning` en la respuesta.
 
-## URL, método y autenticación
+## URL y método
 
 ```
 POST https://<host-odoo>/json/2/ivess.operation.delivery/update_operation
 ```
 
-`<host-odoo>` es el host del Odoo al que se apunta (stage o producción).
+La autenticación, las cabeceras, los tipos y los errores HTTP son comunes a todos los servicios: ver [api-json2.md](api-json2.md).
 
-Las cabeceras (`Authorization`, `Content-Type`, `X-Odoo-Database`) y el usuario del servicio son los mismos que en `send_operation`: ver [URL, método y autenticación](envio-movimientos-so.md#url-método-y-autenticación).
-
-**Cuerpo:** un objeto JSON con los parámetros al nivel raíz. Ejemplo mínimo válido para una visita de no compra, que le borra los documentos en borrador (en una visita de venta falta `item_venta`):
+**Cuerpo:** ejemplo mínimo válido para una visita de no compra, que le borra los documentos en borrador (en una visita de venta falta `item_venta`):
 
 ```json
 {
@@ -63,15 +61,13 @@ Las cabeceras (`Authorization`, `Content-Type`, `X-Odoo-Database`) y el usuario 
 
 Los valores de este ejemplo son ilustrativos. La descripción de cada parámetro está en la sección siguiente.
 
-**Forma de la respuesta:** igual que en `send_operation`. Si salió bien, trae `"success": true` y los ids vigentes. Si una validación del servicio falló, trae `{"error": "<mensaje>"}` con HTTP 200 y no se modificó nada. Un fallo no controlado sale como error HTTP de la API JSON-2 y se deshace toda la llamada. Los detalles están en [Respuesta](#respuesta) y [Errores](#errores).
+**Forma de la respuesta:** si salió bien, trae `"success": true` y los ids vigentes. Si una validación del servicio falló, trae `{"error": "<mensaje>"}` con HTTP 200 y no se modificó nada. Los detalles están en [Respuesta](#respuesta) y [Errores](#errores).
 
 ## Parámetros
 
 Reglas generales:
 
-- Los parámetros van al nivel raíz del cuerpo JSON.
-- Los tipos (`integer`, `string`, `array`, etc.) son los de JSON, con la misma convención que en `send_operation`: ver [Tipos](envio-movimientos-so.md#tipos).
-- Un parámetro que el servicio no conoce se rechaza con error. No se ignora.
+- Los tipos (`integer`, `string`, `array`, etc.) son los de JSON: ver [Tipos](api-json2.md#tipos).
 
 ### Cabecera
 
@@ -80,7 +76,7 @@ Reglas generales:
 | `route_line_id` | integer | Sí | Id de la visita a modificar: el `route_line_id` que devolvió `send_operation`. |
 | `nro_reparto` | integer | Sí | Número del reparto (`aguas_idreparto`). Debe ser el reparto al que pertenece la visita. |
 
-No hay más parámetros de cabecera. El cliente, la fecha, las horas, las coordenadas y el motivo de no compra son los de la visita original y no se pueden cambiar.
+No hay más parámetros de cabecera.
 
 ### Ítems
 
@@ -115,9 +111,7 @@ No se puede pasar una visita de venta a no compra ni al revés con este servicio
 | **No trae** `item_recambio` (o lo manda en `null`) | Se **borran** los dos remitos de recambio en borrador y se limpia el motivo de recambio. |
 | Trae `recambio_motivo` sin `item_recambio` | Error: `recambio_motivo` no aplica sin `item_recambio`. |
 | Trae cabecera de `send_operation` (`usuario_reparto`, `fecha_operacion`, `hora_atencion`, `hora_envio`, `codigo_cliente`, `motivo_no_compra`, `longitud`, `latitud`, `metros`, `fuera_ruta`) | Error: parámetros no reconocidos. |
-| Trae cobranza (`cobrado`, `detalle_valores`, `numero_recibo`) | Error: parámetros no reconocidos. Este servicio no modifica la cobranza. |
-
-Para **borrar** un retiro o un recambio hay que omitir el parámetro, no mandarlo vacío.
+| Trae cobranza (`cobrado`, `detalle_valores`, `numero_recibo`) | Error: parámetros no reconocidos. |
 
 ### Combinaciones válidas
 
@@ -147,7 +141,7 @@ La respuesta usa el mismo armado que la de `send_operation`, pero **sin la cobra
 
 No existen en esta respuesta `payment_order_id`, `payment_order_validated` ni `retry`: el servicio no toca la cobranza y no tiene reintento.
 
-**Solo vienen los documentos que quedaron.** Un remito que se borró porque su parámetro no llegó no aparece en la respuesta. Si la respuesta no trae `withdrawal_picking_id`, la visita quedó sin retiro.
+**Solo vienen los documentos que quedaron.** Si la respuesta no trae `withdrawal_picking_id`, la visita quedó sin retiro.
 
 ### Qué id devuelve cada documento
 
@@ -169,8 +163,6 @@ Si el remito ya existía y **no se pudo reemplazar**, la clave trae **su id de s
 Son los mismos mensajes que en `send_operation` para el retiro, el retiro por comodato y el recambio (ver [Advertencias](envio-movimientos-so.md#advertencias-warning)).
 
 Los mensajes dicen "No se pudo **crear**...", aunque se estuviera reemplazando un remito existente.
-
-La orden de venta no tiene este amparo: si falla al reemplazarse, la llamada termina con un error HTTP y se deshace completa, incluidos los remitos.
 
 ### Ejemplos
 
@@ -240,7 +232,7 @@ Una llamada puede terminar de las mismas tres formas que en `send_operation` (ve
 
 | Tipo | Cómo se ve | Qué pasó con los datos |
 |---|---|---|
-| **Error del servicio** | HTTP 200 con `{"error": "<mensaje>"}` | **No se modificó nada.** Todas las validaciones ocurren antes de escribir. |
+| **Error del servicio** | HTTP 200 con `{"error": "<mensaje>"}` | **No se modificó nada.** |
 | **Advertencia** | HTTP 200 con `"success": true` y `warning` | La modificación se aplicó. Un documento que falló quedó como estaba. Ver [Advertencias](#advertencias-warning). |
 | **Error HTTP de Odoo** | HTTP 4xx o 5xx con el cuerpo de error de Odoo | **No se modificó nada**: la transacción completa se deshace. |
 
@@ -266,7 +258,7 @@ Un parámetro desconocido recién se informa cuando la visita ya pasó los contr
 
 ### Errores de parámetros
 
-Tienen el mismo formato, categorías y prioridades que en `send_operation`: ver [Errores de parámetros](envio-movimientos-so.md#errores-de-parámetros), incluido el detalle de cada ítem y la equivalencia de nombres de tipo (`int`, `str`, `list`, etc.).
+Tienen el mismo formato, categorías y prioridades que en `send_operation`: ver [Errores de parámetros](envio-movimientos-so.md#errores-de-parámetros), incluido el detalle de cada ítem. La equivalencia de nombres de tipo (`int`, `str`, `list`, etc.) está en [Tipos](api-json2.md#tipos).
 
 Los de la cabecera propia son estos:
 
@@ -274,13 +266,13 @@ Los de la cabecera propia son estos:
 |---|---|
 | `Faltan parametros obligatorios: route_line_id` | Falta `route_line_id` o `nro_reparto` (ausente, `null`, `""` o `[]`). Se listan los que falten. |
 | `Tipo invalido en parametros: route_line_id (int)` | `route_line_id` o `nro_reparto` no es un entero. |
-| `Parametros no reconocidos: <parametros>` | Llega una clave que este servicio no acepta. Entre ellas, la cabecera de `send_operation`, la cobranza y `item_venta` en una visita de no compra. |
+| `Parametros no reconocidos: <parametros>` | Llega una clave que este servicio no acepta. Ver [Qué se rechaza y qué se borra](#qué-se-rechaza-y-qué-se-borra). |
 | `Faltan parametros obligatorios: item_venta` | La visita es una venta y no llega `item_venta`. |
 | `Parametros no aplicables: recambio_motivo (sin item_recambio)` | Llega `recambio_motivo` sin `item_recambio`. |
 
 ### Errores de negocio
 
-Se devuelven como `{"error": "<mensaje>"}` con HTTP 200, antes de escribir. Los valores variables van entre `<...>`.
+Se devuelven como `{"error": "<mensaje>"}` con HTTP 200. Los valores variables van entre `<...>`.
 
 **Reparto y visita**
 
@@ -324,20 +316,20 @@ Además, los errores de parámetros que se detectan después de consultar la bas
 
 ### Errores HTTP de Odoo
 
-Son los mismos que en `send_operation` (ver [Errores](envio-movimientos-so.md#errores)). Un caso propio de este servicio: si falla el reemplazo de la **orden de venta**, la llamada termina con error HTTP y se deshace completa, incluidos los remitos.
+Son los comunes a todos los servicios: ver [Errores HTTP de Odoo](api-json2.md#errores-http-de-odoo). Si falla el reemplazo de la orden de venta, la llamada termina con uno de ellos: ver [Si un documento falla](#si-un-documento-falla).
 
 ## Qué crea o modifica en Odoo cada parámetro
 
 Una llamada **no crea una visita**: trabaja sobre los documentos de una visita que ya existe. Reemplaza el contenido de los que siguen en borrador, crea los que faltaban y borra los que ya no llegan. Nada se confirma ni se valida: todo queda en **borrador**.
 
-| Parámetros | Si llegan | Si no llegan |
-|---|---|---|
-| `item_venta` | Se reemplazan las líneas de la orden de venta (`sale.order`) en borrador. Si no hay una vigente, se crea. | No aplica: es obligatorio en una venta. |
-| `item_retiro` | Se reemplazan los movimientos del remito de retiro (`stock.picking`) en borrador. Si no hay, se crea. | Se **borra** el remito de retiro en borrador. |
-| Venta en comodato | Se recalcula con la venta que llega y se reemplaza o crea su remito. | Si la venta nueva ya no genera retiro automático, se **borra** el remito. |
-| `item_recambio` y `recambio_motivo` | Se reemplazan los movimientos de los dos remitos de recambio en borrador y se guarda el motivo. Los que faltan se crean. | Se **borran** los dos remitos en borrador y se limpia el motivo. |
+| Parámetros | Qué hace con lo que llega |
+|---|---|
+| `item_venta` | Reemplaza las líneas de la orden de venta (`sale.order`) en borrador. Si no hay una vigente, la crea. |
+| `item_retiro` | Reemplaza los movimientos del remito de retiro (`stock.picking`) en borrador. Si no hay, lo crea. |
+| Venta en comodato | Se recalcula con la venta que llega y reemplaza o crea su remito. |
+| `item_recambio` y `recambio_motivo` | Reemplaza los movimientos de los dos remitos de recambio en borrador y guarda el motivo. Los que faltan, los crea. |
 
-El servicio **no crea ni modifica cobranzas** y no escribe ningún dato de cabecera de la visita.
+Qué pasa con lo que **no** llega: ver [Qué se rechaza y qué se borra](#qué-se-rechaza-y-qué-se-borra).
 
 ### La línea del recorrido
 
@@ -380,8 +372,6 @@ Un documento **cancelado** no se borra ni se reutiliza: simplemente deja de esta
 ### El rastrillo
 
 Si la visita tiene un motivo de rastrillo o está forzada como rastrillo, la línea de rastrillo del mismo cliente en el recorrido copia los documentos de la visita original. Por eso se escriben **los mismos campos de documentos** (los de la tabla de arriba) también en esas líneas, incluidos los documentos nuevos.
-
-Por eso no se puede modificar el rastrillo directamente: hay que enviar el `route_line_id` de la visita original (ver [Errores de negocio](#errores-de-negocio)).
 
 ### Si un documento falla
 
