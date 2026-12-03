@@ -15,6 +15,7 @@ class IvessNoPurchaseReasonReport(models.Model):
                 "reason": reason.reason,
                 "code": reason.code,
                 "order": reason.order,
+                "is_rake": reason.is_rake,
             }
             for reason in reasons
         ]
