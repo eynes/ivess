@@ -5,7 +5,7 @@ Registra la visita de un reparto a un cliente: una venta o un motivo de no compr
 ## Índice
 
 1. [Qué hace](#qué-hace)
-2. [URL, método y autenticación](#url-método-y-autenticación)
+2. [URL y método](#url-y-método)
 3. [Parámetros](#parámetros)
 4. [Respuesta](#respuesta)
 5. [Errores](#errores)
@@ -35,25 +35,15 @@ Todas las validaciones se hacen **antes de escribir** en la base. Si una validac
 
 Un reintento de una visita ya registrada (mismo cliente, misma `fecha_operacion` y misma `hora_atencion`) no duplica nada: responde con el estado actual de la visita y `retry: true`.
 
-## URL, método y autenticación
+## URL y método
 
 ```
 POST https://<host-odoo>/json/2/ivess.operation.delivery/send_operation
 ```
 
-`<host-odoo>` es el host del Odoo al que se apunta (stage o producción). El servicio se expone a través de la API JSON-2 de Odoo.
+La autenticación, las cabeceras, los tipos y los errores HTTP son comunes a todos los servicios: ver [api-json2.md](api-json2.md).
 
-**Cabeceras:**
-
-| Cabecera | Valor | Obligatoria |
-|---|---|---|
-| `Authorization` | `Bearer <API key>` | Sí |
-| `Content-Type` | `application/json` | Sí |
-| `X-Odoo-Database` | nombre de la base | Solo si el servidor tiene más de una base |
-
-**Usuario:** el servicio se consume con el usuario "Servicios Web Ivess Usuario" (login `ivess_wb_user`, grupo `Ivess Webservice User`) y su API key.
-
-**Cuerpo:** un objeto JSON con los parámetros al nivel raíz, sin envolverlos en otro objeto. Ejemplo mínimo de una no compra:
+**Cuerpo:** ejemplo mínimo de una no compra:
 
 ```json
 {
@@ -73,7 +63,7 @@ POST https://<host-odoo>/json/2/ivess.operation.delivery/send_operation
 
 Los valores de este ejemplo son ilustrativos. La descripción de cada parámetro está en la sección siguiente.
 
-**Forma de la respuesta:** el servicio devuelve un objeto JSON. Si salió bien, trae `"success": true` y los ids de lo creado. Si una validación del servicio falló, trae `{"error": "<mensaje>"}` con HTTP 200. Un fallo que el servicio no controla (por ejemplo, una excepción de Odoo al crear un documento) sale como error HTTP de la API JSON-2, y en ese caso no se guarda nada de la llamada. Los detalles están en [Respuesta](#respuesta) y [Errores](#errores).
+**Forma de la respuesta:** un objeto JSON. Si salió bien, trae `"success": true` y los ids de lo creado. Si una validación del servicio falló, trae `{"error": "<mensaje>"}` con HTTP 200 y no se guarda nada. Los detalles están en [Respuesta](#respuesta) y [Errores](#errores).
 
 ## Parámetros
 
@@ -81,21 +71,8 @@ Reglas generales:
 
 - Un parámetro obligatorio que llega ausente, en `null`, como texto vacío (`""`) o como lista vacía (`[]`) se informa como faltante.
 - Un parámetro que el servicio no conoce se rechaza: `Parametros no reconocidos`. Vale también para las claves de cada ítem.
-- Los tipos se validan de forma estricta, según la tabla de [Tipos](#tipos).
+- Los tipos se validan de forma estricta, según la tabla de [Tipos](api-json2.md#tipos).
 - Las listas `item_retiro`, `item_recambio` y el parámetro `cobrado` en `null` equivalen a no enviarlos.
-
-### Tipos
-
-Las tablas usan los tipos de JSON:
-
-| Tipo | Qué se acepta | Ejemplo |
-|---|---|---|
-| `string` | Texto entre comillas. | `"0930"` |
-| `integer` | Número entero, **sin decimales**. | `12` |
-| `number` | Número entero o decimal. | `12`, `12.5` |
-| `boolean` | `true` o `false`. | `false` |
-| `array of string` | Lista de strings. | `["A1", "A2"]` |
-| `array of object` | Lista de objetos, uno por ítem. | `[{...}, {...}]` |
 
 ### Cabecera
 
@@ -109,7 +86,7 @@ Todos son obligatorios.
 | `hora_atencion` | string | Hora de la visita, formato `HHMM`, hora de Argentina (por ejemplo `0930`). Con el cliente, identifica la visita: es la clave del reintento. |
 | `hora_envio` | string | Hora en que la app envía la visita, formato `HHMM`, hora de Argentina. |
 | `codigo_cliente` | string | Código del cliente (`customer_code`). |
-| `motivo_no_compra` | integer | `0`: la visita es una venta. Cualquier otro valor: id de un motivo de no compra (ver servicio `Motivos de no compra`). |
+| `motivo_no_compra` | integer | `0`: la visita es una venta. Cualquier otro valor: id de un motivo de no compra (ver [servicio de motivos de no compra](motivos-no-compra.md)). |
 | `longitud` | string | Longitud donde se registró la visita. |
 | `latitud` | string | Latitud donde se registró la visita. |
 | `metros` | number | Distancia en metros entre la visita y el cliente. Si la app no pudo calcularla puede enviar `null` o `0`: ambos se guardan como `-1`. El parámetro debe estar presente. |
@@ -121,7 +98,7 @@ Tipo `array of object`. Obligatoria si `motivo_no_compra` es `0`. Con cualquier 
 
 | Parámetro del ítem | Tipo | Obligatorio | Valores posibles |
 |---|---|---|---|
-| `venta_cod_producto` | string | Sí | Código del producto (`default_code`). Debe ser un producto que se vende desde la app (ver servicio `Productos`). |
+| `venta_cod_producto` | string | Sí | Código del producto (`default_code`). Debe ser un producto que se vende desde la app (ver [servicio de productos](productos.md)). |
 | `venta_cantidad` | integer | Sí | Mayor que 0. |
 | `venta_precio` | number | Sí | Precio unitario absoluto, mayor o igual que 0. |
 | `venta_tipo_envase` | string | Condicional | `V` o `P` (ver [Tipo de envase](#tipo-de-envase)). Obligatorio si el producto es un envase retornable. No se admite en cualquier otro producto. |
@@ -144,7 +121,7 @@ Tipo `array of object`. Opcional. Si se envía, no puede ser una lista vacía y 
 
 | Parámetro | Tipo | Obligatorio | Valores posibles |
 |---|---|---|---|
-| `recambio_motivo` | integer | Sí, si hay `item_recambio` | Id de un motivo de recambio (ver servicio `Motivos de recambio`). Sin `item_recambio`, no se admite. |
+| `recambio_motivo` | integer | Sí, si hay `item_recambio` | Id de un motivo de recambio (ver [servicio de motivos de recambio](motivos-recambio.md)). Sin `item_recambio`, no se admite. |
 
 | Parámetro del ítem | Tipo | Obligatorio | Valores posibles |
 |---|---|---|---|
@@ -432,7 +409,7 @@ Una llamada puede terminar de tres formas distintas. Conviene que la app las dis
 |---|---|---|
 | **Error del servicio** | HTTP 200 con `{"error": "<mensaje>"}` | **No se guardó nada.** Todas las validaciones del servicio ocurren antes de escribir. |
 | **Advertencia** | HTTP 200 con `"success": true` y `warning` | La visita **sí se registró**. Solo se deshizo lo que falló. Ver [Advertencias](#advertencias-warning). |
-| **Error HTTP de Odoo** | HTTP 4xx o 5xx con el cuerpo de error de Odoo | **No se guardó nada**: la transacción completa se deshace. |
+| **Error HTTP de Odoo** | HTTP 4xx o 5xx con el cuerpo de error de Odoo | **No se guardó nada**: la transacción completa se deshace. Ver [Errores HTTP de Odoo](api-json2.md#errores-http-de-odoo). |
 
 ### Cómo reaccionar
 
@@ -479,16 +456,7 @@ Por ejemplo: `Faltan parametros obligatorios: usuario_reparto, hora_envio`.
 
 `Tipo invalido en parametros`
 
-El tipo esperado se muestra con el nombre del servidor, no con el de JSON:
-
-| En el mensaje | Tipo JSON |
-|---|---|
-| `str` | `string` |
-| `int` | `integer` |
-| `int/float` | `number` |
-| `bool` | `boolean` |
-| `list` | `array` |
-| `dict` | `object` |
+El tipo esperado se muestra con el nombre del servidor, no con el de JSON. La equivalencia está en [Tipos](api-json2.md#tipos).
 
 | Detalle | Cuándo |
 |---|---|
