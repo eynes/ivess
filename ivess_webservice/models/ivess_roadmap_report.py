@@ -1,4 +1,7 @@
 import logging
+from datetime import datetime
+
+import pytz
 
 from odoo import _, api, fields, models, tools
 from odoo.exceptions import UserError
@@ -131,10 +134,14 @@ class IvessRoadmapReport(models.Model):
             ("state", "=", "in_progress"),
         ]):
             return
+        tz = pytz.timezone(
+            self.env.context.get('tz') or self.env.user.tz or 'America/Argentina/Buenos_Aires'
+        )
+        today = datetime.now(tz).date()
         route = Route.search([
             ("template_delivery_route_id", "in", template_routes.ids),
             ("state", "=", "sincronizado"),
-            ("delivery_date", ">=", fields.Date.today()),
+            ("delivery_date", ">=", today),
         ], order="delivery_date asc", limit=1)
         if not route:
             return
