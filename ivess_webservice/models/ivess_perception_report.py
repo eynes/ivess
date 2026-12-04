@@ -1,3 +1,6 @@
+from datetime import datetime
+
+import pytz
 from dateutil.relativedelta import relativedelta
 
 from odoo import api, fields, models, tools
@@ -68,7 +71,10 @@ class IvessPerceptionReport(models.Model):
                             "Tipo recibido: %s." % (param_name, type(param_value).__name__)
                 }
 
-        today = fields.Date.today()
+        tz = pytz.timezone(
+            self.env.context.get('tz') or self.env.user.tz or 'America/Argentina/Buenos_Aires'
+        )
+        today = datetime.now(tz).date()
 
         if customer_code:
             if not self.env["res.partner"].search([("customer_code", "=", customer_code)], limit=1):
