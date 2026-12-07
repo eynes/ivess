@@ -57,7 +57,7 @@ class IvessNonProductiveContainerReport(models.Model):
             }
 
         for param_name, param_value in [("customer_code", customer_code), ("distribution", distribution)]:
-            if param_value is not None and not isinstance(param_value, str):
+            if param_value is not None and type(param_value) is not str:
                 return {
                     "error": "El parámetro '%s' debe ser una cadena de texto. "
                             "Tipo recibido: %s." % (param_name, type(param_value).__name__)

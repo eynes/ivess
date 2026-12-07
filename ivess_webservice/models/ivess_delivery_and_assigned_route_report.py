@@ -87,15 +87,15 @@ class IvessDeliveryAndAssignedRouteReport(models.Model):
 
         delivery = self.env['delivery.route.number'].search([('number', '=', distribution)], limit=1)
         if not delivery:
-            return {"error": "No existe un reparto con el código '%s'." % distribution}
+            return {"error": "No existe un reparto con el número '%s'." % distribution}
 
         route = delivery._get_target_route()
         if not route:
-            return {"error": "No hay un recorrido vigente para la distribución '%s'." % distribution}
+            return {"error": "No hay un recorrido vigente para el reparto '%s'." % distribution}
 
         records = self.search([('route_id', '=', route.id)])
         if not records:
-            return {"error": "No hay clientes asignados al recorrido vigente de la distribución '%s'." % distribution}
+            return {"error": "No hay clientes asignados al recorrido vigente del reparto '%s'." % distribution}
 
         # La app descargó el recorrido: queda sincronizado (T17813).
         if route.state == 'draft':
