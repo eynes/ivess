@@ -12,7 +12,7 @@ class IvessPriceListReport(models.Model):
         if unknown_params:
             return {
                 "error": "Parámetros no reconocidos: %s. "
-                        "Los parámetros aceptados son: distribution, customer_code."
+                        "Los parámetros aceptados son: customer_code, distribution."
                         % ", ".join(sorted(unknown_params))
             }
 
@@ -20,12 +20,15 @@ class IvessPriceListReport(models.Model):
         customer_code = kwargs.get("customer_code")
 
         if not distribution and not customer_code:
-            return {"error": "Se requiere al menos uno de los parámetros: distribution, customer_code."}
+            return {"error": "Se requiere al menos uno de los siguientes parámetros: customer_code, distribution."}
         if distribution and customer_code:
-            return {"error": "Los parámetros distribution y customer_code son mutuamente excluyentes."}
+            return {
+                "error": "Los parámetros customer_code y distribution son mutuamente excluyentes. "
+                        "Envíe solo uno de ellos."
+            }
 
-        for name, value in [("distribution", distribution), ("customer_code", customer_code)]:
-            if value is not None and not isinstance(value, str):
+        for name, value in [("customer_code", customer_code), ("distribution", distribution)]:
+            if value is not None and type(value) is not str:
                 return {
                     "error": "El parámetro '%s' debe ser una cadena de texto. Tipo recibido: %s."
                             % (name, type(value).__name__)

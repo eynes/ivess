@@ -36,7 +36,7 @@ class IvessCustomerFcReport(models.Model):
         if unknown_params:
             return {
                 "error": "Parámetros no reconocidos: %s. "
-                        "El único parámetro aceptado es: distribution."
+                        "Los parámetros aceptados son: distribution."
                         % ", ".join(sorted(unknown_params))
             }
 
@@ -44,9 +44,9 @@ class IvessCustomerFcReport(models.Model):
 
         if not distribution:
             return {
-                "error": "Se requiere el parámetro 'distribution'."
+                "error": "Se requiere el parámetro distribution."
             }
-        if not isinstance(distribution, str):
+        if type(distribution) is not str:
             return {
                 "error": "El parámetro 'distribution' debe ser una cadena de texto. "
                         "Tipo recibido: %s." % type(distribution).__name__

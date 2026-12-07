@@ -19,7 +19,7 @@ class IvessTalonariosReport(models.Model):
             return {
                 "error": "Se requiere el parámetro distribution."
             }
-        if not type(distribution) is int:
+        if type(distribution) is not int:
             return {
                 "error": "El parámetro 'distribution' debe ser un entero. "
                         "Tipo recibido: %s." % type(distribution).__name__

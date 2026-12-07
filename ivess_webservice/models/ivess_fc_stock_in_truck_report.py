@@ -36,7 +36,7 @@ class IvessFcStockInTruck(models.Model):
         if unknown_params:
             return {
                 "error": "Parámetros no reconocidos: %s. "
-                        "El único parámetro aceptado es: distribution."
+                        "Los parámetros aceptados son: distribution."
                         % ", ".join(sorted(unknown_params))
             }
 
@@ -53,7 +53,7 @@ class IvessFcStockInTruck(models.Model):
 
         delivery_number = self.env['delivery.route.number'].search([('number', '=', distribution)], limit=1)
         if not delivery_number:
-            return {"error": "No existe un reparto con el código '%s'." % distribution}
+            return {"error": "No existe un reparto con el número '%s'." % distribution}
         if not delivery_number.location_id:
             return {"error": "El reparto '%s' no tiene una ubicación de stock asignada." % distribution}
 

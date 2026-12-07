@@ -47,7 +47,7 @@ class IvessMessagesReport(models.Model):
         distribution = kwargs.get("distribution")
         if not distribution:
             return {"error": "Se requiere el parámetro distribution."}
-        if not isinstance(distribution, str):
+        if type(distribution) is not str:
             return {
                 "error": "El parámetro 'distribution' debe ser una cadena de texto. "
                         "Tipo recibido: %s." % type(distribution).__name__

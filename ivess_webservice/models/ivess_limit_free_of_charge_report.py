@@ -13,7 +13,7 @@ class IvessLimitFreeOfChargeReport(models.Model):
         if unknown_params:
             return {
                 'error': 'Parámetros no reconocidos: %s. '
-                        'Los parámetros aceptados son: distribution, customer_code.'
+                        'Los parámetros aceptados son: customer_code, distribution.'
                         % ', '.join(sorted(unknown_params))
             }
 
@@ -22,16 +22,16 @@ class IvessLimitFreeOfChargeReport(models.Model):
 
         if not distribution and not customer_code:
             return {
-                'error': 'Se requiere al menos uno de los siguientes parámetros: distribution, customer_code.'
+                'error': 'Se requiere al menos uno de los siguientes parámetros: customer_code, distribution.'
             }
         if distribution and customer_code:
             return {
-                'error': 'Los parámetros distribution y customer_code son mutuamente excluyentes. '
+                'error': 'Los parámetros customer_code y distribution son mutuamente excluyentes. '
                         'Envíe solo uno de ellos.'
             }
 
-        for param_name, param_value in [('distribution', distribution), ('customer_code', customer_code)]:
-            if param_value is not None and not isinstance(param_value, str):
+        for param_name, param_value in [('customer_code', customer_code), ('distribution', distribution)]:
+            if param_value is not None and type(param_value) is not str:
                 return {
                     'error': "El parámetro '%s' debe ser una cadena de texto. "
                             "Tipo recibido: %s." % (param_name, type(param_value).__name__)
@@ -64,7 +64,7 @@ class IvessLimitFreeOfChargeReport(models.Model):
         if distribution:
             template_routes = self.env['template.delivery.route'].search([('name', '=', distribution)])
             if not template_routes:
-                return {'error': "No existe ninguna distribución con el nombre '%s'." % distribution}
+                return {'error': "No existe ninguna distribución con el código '%s'." % distribution}
             order_domain.append(
                 ('delivery_route_id.template_delivery_route_id', 'in', template_routes.ids)
             )
