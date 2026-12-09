@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <record id="group_recorte_manager" model="res.groups">
+        <field name="name">Recorte: gestor de ratios</field>
+        <field
+            name="comment"
+        >Único grupo que puede editar los ratios de recorte (2.1) y el % de efectivo (5.1).</field>
+    </record>
+
+    <record id="group_recorte_fiscal_status" model="res.groups">
+        <field name="name">Recorte: estatus fiscal del cliente</field>
+        <field
+            name="comment"
+        >1.2: único grupo que puede cambiar «Requiere Factura» del cliente (define si vende en A o en B).</field>
+    </record>
+    <record id="base.group_system" model="res.groups">
+        <field name="implied_ids" eval="[(4, ref('group_recorte_fiscal_status'))]" />
+    </record>
+</odoo>

@@ -1,0 +1,21 @@
+from . import models
+from . import wizard
+
+
+def post_init_hook(env):
+    """1.2: migra el booleano prototipado en Studio al campo real «Requiere Factura»."""
+    env.cr.execute(
+        """
+        SELECT 1 FROM information_schema.columns
+         WHERE table_name = 'res_partner' AND column_name =
+         'x_studio_requiere_comprobante'
+        """
+    )
+    if env.cr.fetchone():
+        env.cr.execute(
+            """
+            UPDATE res_partner SET requiere_comprobante = TRUE
+             WHERE x_studio_requiere_comprobante AND NOT COALESCE(requiere_comprobante,
+             FALSE)
+            """
+        )

@@ -1,0 +1,18 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_jumillano_recorte_ratio_user,jumillano.recorte.ratio user,model_jumillano_recorte_ratio,base.group_user,1,0,0,0
+access_jumillano_recorte_ratio_manager,jumillano.recorte.ratio manager,model_jumillano_recorte_ratio,group_recorte_manager,1,1,1,1
+access_jumillano_recorte_efectivo_ratio_user,jumillano.recorte.efectivo.ratio user,model_jumillano_recorte_efectivo_ratio,base.group_user,1,0,0,0
+access_jumillano_recorte_efectivo_ratio_manager,jumillano.recorte.efectivo.ratio manager,model_jumillano_recorte_efectivo_ratio,group_recorte_manager,1,1,1,1
+access_jumillano_payment_gateway_user,jumillano.payment.gateway user,model_jumillano_payment_gateway,base.group_user,1,0,0,0
+access_jumillano_payment_gateway_manager,jumillano.payment.gateway manager,model_jumillano_payment_gateway,group_recorte_manager,1,1,1,1
+access_jumillano_closure_user,jumillano.delivery.route.closure user,model_jumillano_delivery_route_closure,base.group_user,1,0,0,0
+access_jumillano_closure_manager,jumillano.delivery.route.closure manager,model_jumillano_delivery_route_closure,group_recorte_manager,1,1,1,1
+access_jumillano_vale_user,jumillano.recorte.vale user,model_jumillano_recorte_vale,base.group_user,1,0,0,0
+access_jumillano_vale_manager,jumillano.recorte.vale manager,model_jumillano_recorte_vale,group_recorte_manager,1,1,1,1
+access_jumillano_esperado_report,jumillano.esperado.report,model_jumillano_esperado_report,base.group_user,1,0,0,0
+access_jumillano_cierre_wizard,jumillano.recorte.cierre.wizard,model_jumillano_recorte_cierre_wizard,group_recorte_manager,1,1,1,1
+access_jumillano_compra_wizard,jumillano.compra.sugerida.wizard,model_jumillano_compra_sugerida_wizard,group_recorte_manager,1,1,1,1
+access_jumillano_recaudacion_wizard,jumillano.recaudacion.wizard,model_jumillano_recaudacion_wizard,group_recorte_manager,1,1,1,1
+access_jumillano_visit_intake_log_user,jumillano.visit.intake.log user,model_jumillano_visit_intake_log,base.group_user,1,0,0,0
+access_jumillano_visit_intake_log_manager,jumillano.visit.intake.log manager,model_jumillano_visit_intake_log,group_recorte_manager,1,1,1,1
+access_jumillano_visit_intake_log_ws,jumillano.visit.intake.log ws,model_jumillano_visit_intake_log,ivess_webservice.group_ivess_webservice_user,1,0,1,0

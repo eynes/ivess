@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <record id="action_report_guia_carga" model="ir.actions.report">
+        <field name="name">Guía de carga</field>
+        <field name="model">jumillano.delivery.route.closure</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">jumillano_recorte.report_guia_carga</field>
+        <field name="report_file">jumillano_recorte.report_guia_carga</field>
+        <field
+            name="print_report_name"
+        >'Guia de carga %s' % (object.guia_sequence_code or object.id)</field>
+        <field name="binding_model_id" ref="model_jumillano_delivery_route_closure" />
+        <field name="binding_type">report</field>
+    </record>
+
+    <!-- 3.2: mismo layout que el remito R, con leyenda, código y secuencia propios y sin datos de autoimpresor -->
+    <template id="report_guia_carga">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="web.external_layout">
+                    <div class="page">
+                        <h2>
+                            <t
+                                t-if="o.guia_variant == 'feriado'"
+                            >GUÍA DE CARGA - DÍA NO LABORABLE</t>
+                            <t t-else="">GUÍA DE CARGA</t>
+                        </h2>
+                        <p>
+                            Documento no válido como factura<br />
+                            Código: <strong>GC</strong> - Nº <span
+                                t-field="o.guia_sequence_code"
+                            /><br />
+                            Reparto: <span
+                                t-field="o.delivery_number_id"
+                            /> - Fecha: <span t-field="o.date" />
+                        </p>
+                        <table class="table table-sm">
+                            <thead>
+                                <tr><th>Producto</th><th
+                                        class="text-end"
+                                    >Cantidad</th></tr>
+                            </thead>
+                            <tbody>
+                                <t t-set="lines" t-value="o._guia_lines()" />
+                                <tr t-foreach="lines" t-as="line">
+                                    <td><span t-esc="line[0].display_name" /></td>
+                                    <td class="text-end"><span t-esc="line[1]" /></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>
