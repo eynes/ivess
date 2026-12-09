@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <!-- 1.2: solo el grupo de estatus fiscal edita «Requiere Factura» -->
+    <record id="view_partner_form_requiere_comprobante" model="ir.ui.view">
+        <field name="name">res.partner.form.requiere.comprobante</field>
+        <field name="model">res.partner</field>
+        <field
+            name="inherit_id"
+            ref="ivess_partner_custom.view_partner_form_inherit_ivess_partner_custom"
+        />
+        <field name="arch" type="xml">
+            <field name="requiere_comprobante" position="attributes">
+                <attribute name="readonly">not can_edit_requiere_comprobante</attribute>
+            </field>
+            <field name="requiere_comprobante" position="after">
+                <field name="can_edit_requiere_comprobante" invisible="1" />
+            </field>
+        </field>
+    </record>
+
+    <!-- 1.3: estado de la factura de la ventana de 15' en la venta -->
+    <record id="view_order_form_cae_state" model="ir.ui.view">
+        <field name="name">sale.order.form.cae.state</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_form" />
+        <field name="arch" type="xml">
+            <field name="partner_id" position="after">
+                <field name="jumillano_cae_state" invisible="not jumillano_cae_state" />
+                <field
+                    name="jumillano_cae_error"
+                    invisible="jumillano_cae_state != 'error'"
+                />
+                <field
+                    name="jumillano_cae_attempts"
+                    invisible="not jumillano_cae_state"
+                />
+            </field>
+        </field>
+    </record>
+
+    <!-- 1.1: cola de visitas -->
+    <record id="jumillano_visit_intake_log_list" model="ir.ui.view">
+        <field name="name">jumillano.visit.intake.log.list</field>
+        <field name="model">jumillano.visit.intake.log</field>
+        <field name="arch" type="xml">
+            <list
+                decoration-danger="state == 'error'"
+                decoration-muted="state == 'resolved'"
+                create="0"
+            >
+                <field name="create_date" />
+                <field name="name" />
+                <field name="state" widget="badge" />
+                <field name="company_id" />
+                <field name="attempts" />
+                <field name="message" />
+            </list>
+        </field>
+    </record>
+    <record id="jumillano_visit_intake_log_form" model="ir.ui.view">
+        <field name="name">jumillano.visit.intake.log.form</field>
+        <field name="model">jumillano.visit.intake.log</field>
+        <field name="arch" type="xml">
+            <form create="0">
+                <header>
+                    <button
+                        name="action_retry"
+                        string="Reintentar"
+                        type="object"
+                        invisible="state != 'error'"
+                    />
+                </header>
+                <sheet>
+                    <group>
+                        <field name="name" />
+                        <field name="state" />
+                        <field name="company_id" />
+                        <field name="attempts" />
+                        <field name="message" />
+                    </group>
+                    <group string="Payload recibido">
+                        <field name="payload" nolabel="1" widget="text" />
+                    </group>
+                    <group string="Respuesta">
+                        <field name="result" nolabel="1" widget="text" />
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="jumillano_visit_intake_log_search" model="ir.ui.view">
+        <field name="name">jumillano.visit.intake.log.search</field>
+        <field name="model">jumillano.visit.intake.log</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name" />
+                <filter
+                    name="errors"
+                    string="Con error"
+                    domain="[('state', '=', 'error')]"
+                />
+            </search>
+        </field>
+    </record>
+    <record id="jumillano_visit_intake_log_action" model="ir.actions.act_window">
+        <field name="name">Visitas de Jmobile</field>
+        <field name="res_model">jumillano.visit.intake.log</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_errors': 1}</field>
+    </record>
+    <menuitem
+        id="menu_jumillano_visit_intake_log"
+        name="Visitas de Jmobile con error"
+        parent="menu_jumillano_recorte_root"
+        action="jumillano_visit_intake_log_action"
+        sequence="5"
+    />
+</odoo>

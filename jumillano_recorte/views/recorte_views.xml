@@ -1,0 +1,461 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <!-- 5.1 % efectivo -->
+    <record id="jumillano_efectivo_ratio_view_list" model="ir.ui.view">
+        <field name="name">jumillano.recorte.efectivo.ratio.list</field>
+        <field name="model">jumillano.recorte.efectivo.ratio</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <field name="delivery_number_id" />
+                <field name="percentage" />
+                <field name="date_from" />
+                <field name="date_to" />
+            </list>
+        </field>
+    </record>
+    <record id="jumillano_efectivo_ratio_action" model="ir.actions.act_window">
+        <field name="name">% de efectivo a A</field>
+        <field name="res_model">jumillano.recorte.efectivo.ratio</field>
+        <field name="view_mode">list</field>
+    </record>
+
+    <!-- 5.5 Pasarelas -->
+    <record id="jumillano_payment_gateway_view_list" model="ir.ui.view">
+        <field name="name">jumillano.payment.gateway.list</field>
+        <field name="model">jumillano.payment.gateway</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <field name="name" />
+                <field name="code" />
+            </list>
+        </field>
+    </record>
+    <record id="jumillano_payment_gateway_action" model="ir.actions.act_window">
+        <field name="name">Pasarelas de pago</field>
+        <field name="res_model">jumillano.payment.gateway</field>
+        <field name="view_mode">list</field>
+    </record>
+
+    <!-- Reparto: partner del recorte + pasarela -->
+    <record id="delivery_route_number_form_recorte" model="ir.ui.view">
+        <field name="name">delivery.route.number.form.recorte</field>
+        <field name="model">delivery.route.number</field>
+        <field
+            name="inherit_id"
+            ref="logistic_custom_ivess.view_delivery_route_number_form"
+        />
+        <field name="arch" type="xml">
+            <field name="location_id" position="after">
+                <field name="recorte_partner_ids" widget="many2many_tags" />
+                <field name="recorte_partner_id" />
+                <field name="payment_gateway_id" />
+            </field>
+        </field>
+    </record>
+
+    <!-- 2.2/2.3 OV recortada -->
+    <record id="sale_order_tree_recorte" model="ir.ui.view">
+        <field name="name">sale.order.list.recorte</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_tree" />
+        <field name="arch" type="xml">
+            <list position="attributes">
+                <attribute name="decoration-info">is_recortada</attribute>
+            </list>
+            <field name="state" position="after">
+                <field name="is_recortada" optional="show" />
+            </field>
+        </field>
+    </record>
+    <record id="sale_order_form_recorte" model="ir.ui.view">
+        <field name="name">sale.order.form.recorte</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_form" />
+        <field name="arch" type="xml">
+            <field name="partner_id" position="after">
+                <field name="is_recortada" invisible="not is_recortada" />
+                <field name="recorte_order_id" invisible="not recorte_order_id" />
+            </field>
+        </field>
+    </record>
+
+    <!-- Compañía: config vales y regularizadora -->
+    <record id="res_company_form_recorte" model="ir.ui.view">
+        <field name="name">res.company.form.recorte</field>
+        <field name="model">res.company</field>
+        <field name="inherit_id" ref="base.view_company_form" />
+        <field name="arch" type="xml">
+            <notebook position="inside">
+                <page string="Recorte" name="recorte">
+                    <group>
+                        <field name="jumillano_company_b_id" />
+                        <field name="jumillano_vale_journal_id" />
+                        <field name="jumillano_vale_account_id" />
+                        <field name="jumillano_regularizadora" />
+                    </group>
+                    <separator
+                        string="Ratios de recorte (reparto, partner y producto)"
+                    />
+                    <field
+                        name="jumillano_ratio_ids"
+                        nolabel="1"
+                        context="{'default_company_id': id}"
+                    >
+                        <list editable="bottom">
+                            <field name="delivery_number_id" />
+                            <field name="partner_id" />
+                            <field name="product_id" />
+                            <field name="percentage" />
+                            <field name="date_from" />
+                            <field name="date_to" />
+                        </list>
+                    </field>
+                    <separator string="% de efectivo a A (por reparto)" />
+                    <field
+                        name="jumillano_efectivo_ratio_ids"
+                        nolabel="1"
+                        context="{'default_company_id': id}"
+                    >
+                        <list editable="bottom">
+                            <field name="delivery_number_id" />
+                            <field name="percentage" />
+                            <field name="date_from" />
+                            <field name="date_to" />
+                        </list>
+                    </field>
+                </page>
+            </notebook>
+        </field>
+    </record>
+
+    <!-- 6.1 Cierre -->
+    <record id="jumillano_closure_view_list" model="ir.ui.view">
+        <field name="name">jumillano.delivery.route.closure.list</field>
+        <field name="model">jumillano.delivery.route.closure</field>
+        <field name="arch" type="xml">
+            <list
+                decoration-success="state == 'cerrado'"
+                decoration-warning="state == 'en_control'"
+            >
+                <field name="date" />
+                <field name="delivery_number_id" />
+                <field name="esperado_total" />
+                <field name="rendido_total" />
+                <field name="diferencia" />
+                <field name="state" />
+            </list>
+        </field>
+    </record>
+    <record id="jumillano_closure_view_form" model="ir.ui.view">
+        <field name="name">jumillano.delivery.route.closure.form</field>
+        <field name="model">jumillano.delivery.route.closure</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button
+                        name="action_compute_esperado"
+                        string="Calcular esperado"
+                        type="object"
+                        invisible="state != 'draft'"
+                    />
+                    <button
+                        name="action_start_control"
+                        string="Iniciar control de camión"
+                        type="object"
+                        class="btn-primary"
+                        invisible="state != 'draft'"
+                    />
+                    <button
+                        name="action_run_recorte"
+                        string="Ejecutar recorte"
+                        type="object"
+                        invisible="state == 'cerrado' or recorte_order_ids"
+                    />
+                    <button
+                        name="action_close"
+                        string="Cerrar"
+                        type="object"
+                        class="btn-primary"
+                        invisible="state != 'en_control'"
+                    />
+                    <button
+                        name="action_print_guia"
+                        string="Imprimir guía de carga"
+                        type="object"
+                    />
+                    <field name="state" widget="statusbar" />
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field
+                                name="delivery_number_id"
+                                readonly="state != 'draft'"
+                            />
+                            <field name="date" readonly="state != 'draft'" />
+                            <field name="is_feriado" readonly="state == 'cerrado'" />
+                            <field name="company_a_id" />
+                            <field name="company_b_id" />
+                        </group>
+                        <group>
+                            <field name="esperado_total" />
+                            <field name="rendido_total" readonly="state == 'cerrado'" />
+                            <field name="diferencia" />
+                            <field name="recorte_order_ids" widget="many2many_tags" />
+                            <field name="guia_sequence_code" />
+                        </group>
+                    </group>
+                    <field name="vale_ids" />
+                </sheet>
+                <chatter />
+            </form>
+        </field>
+    </record>
+    <record id="jumillano_closure_action" model="ir.actions.act_window">
+        <field name="name">Cierres de reparto</field>
+        <field name="res_model">jumillano.delivery.route.closure</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- 5.4 Vales -->
+    <record id="jumillano_vale_view_list" model="ir.ui.view">
+        <field name="name">jumillano.recorte.vale.list</field>
+        <field name="model">jumillano.recorte.vale</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="closure_id" />
+                <field name="partner_id" />
+                <field name="amount" />
+                <field name="state" />
+                <button
+                    name="action_post"
+                    string="Contabilizar"
+                    type="object"
+                    invisible="state != 'draft'"
+                />
+            </list>
+        </field>
+    </record>
+    <record id="jumillano_vale_action" model="ir.actions.act_window">
+        <field name="name">Vales</field>
+        <field name="res_model">jumillano.recorte.vale</field>
+        <field name="view_mode">list</field>
+    </record>
+
+    <!-- 6.2 Esperado (Loop) -->
+    <record id="jumillano_esperado_report_view_list" model="ir.ui.view">
+        <field name="name">jumillano.esperado.report.list</field>
+        <field name="model">jumillano.esperado.report</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="date" />
+                <field name="delivery_number_id" />
+                <field name="payment_gateway_id" />
+                <field name="esperado_total" />
+                <field name="rendido_total" />
+                <field name="diferencia" />
+                <field name="state" />
+            </list>
+        </field>
+    </record>
+    <record id="jumillano_esperado_report_action" model="ir.actions.act_window">
+        <field name="name">Esperado a depositar</field>
+        <field name="res_model">jumillano.esperado.report</field>
+        <field name="view_mode">list</field>
+    </record>
+
+    <!-- Wizards -->
+    <record id="jumillano_cierre_wizard_view_form" model="ir.ui.view">
+        <field name="name">jumillano.recorte.cierre.wizard.form</field>
+        <field name="model">jumillano.recorte.cierre.wizard</field>
+        <field name="arch" type="xml">
+            <form>
+                <group>
+                    <field name="delivery_number_id" />
+                    <field name="date" />
+                    <field name="company_a_id" />
+                    <field name="company_b_id" />
+                    <field name="is_feriado" />
+                    <field name="post_invoice" />
+                    <field name="result_message" invisible="not result_message" />
+                </group>
+                <footer>
+                    <button
+                        name="action_confirm"
+                        string="Ejecutar cierre"
+                        type="object"
+                        class="btn-primary"
+                        invisible="result_message"
+                    />
+                    <button string="Cerrar" special="cancel" />
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="jumillano_cierre_wizard_action" model="ir.actions.act_window">
+        <field name="name">Cierre del recorte</field>
+        <field name="res_model">jumillano.recorte.cierre.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <record id="jumillano_compra_wizard_view_form" model="ir.ui.view">
+        <field name="name">jumillano.compra.sugerida.wizard.form</field>
+        <field name="model">jumillano.compra.sugerida.wizard</field>
+        <field name="arch" type="xml">
+            <form>
+                <group>
+                    <field name="company_a_id" />
+                    <field name="company_b_id" />
+                    <field name="date_from" />
+                    <field name="date_to" />
+                    <field name="ratio_a" />
+                    <field name="vendor_id" />
+                    <field name="product_ids" widget="many2many_tags" />
+                    <field name="result_message" invisible="not result_message" />
+                </group>
+                <footer>
+                    <button
+                        name="action_generate"
+                        string="Generar borradores"
+                        type="object"
+                        class="btn-primary"
+                        invisible="result_message"
+                    />
+                    <button string="Cerrar" special="cancel" />
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="jumillano_compra_wizard_action" model="ir.actions.act_window">
+        <field name="name">Sugerido de compra A/B</field>
+        <field name="res_model">jumillano.compra.sugerida.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <record id="jumillano_recaudacion_wizard_view_form" model="ir.ui.view">
+        <field name="name">jumillano.recaudacion.wizard.form</field>
+        <field name="model">jumillano.recaudacion.wizard</field>
+        <field name="arch" type="xml">
+            <form>
+                <group>
+                    <group>
+                        <field name="delivery_number_id" />
+                        <field name="date" />
+                        <field name="company_a_id" />
+                        <field name="company_b_id" />
+                    </group>
+                    <group>
+                        <field name="digital_total" />
+                        <field name="efectivo_total" />
+                        <field name="journal_digital_a_id" />
+                        <field name="journal_cash_a_id" />
+                        <field name="journal_cash_b_id" />
+                    </group>
+                    <field name="result_message" invisible="not result_message" />
+                </group>
+                <footer>
+                    <button
+                        name="action_generate"
+                        string="Generar pagos en borrador"
+                        type="object"
+                        class="btn-primary"
+                        invisible="result_message"
+                    />
+                    <button string="Cerrar" special="cancel" />
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="jumillano_recaudacion_wizard_action" model="ir.actions.act_window">
+        <field name="name">Separación de la recaudación</field>
+        <field name="res_model">jumillano.recaudacion.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <!-- 5.3 FIFO: botón en el pago -->
+    <record id="account_payment_form_fifo" model="ir.ui.view">
+        <field name="name">account.payment.form.jumillano.fifo</field>
+        <field name="model">account.payment</field>
+        <field name="inherit_id" ref="account.view_account_payment_form" />
+        <field name="arch" type="xml">
+            <header position="inside">
+                <button
+                    name="action_jumillano_fifo_reconcile"
+                    string="Imputar FIFO"
+                    type="object"
+                    invisible="state not in ('in_process', 'paid') or payment_type != 'inbound' or partner_type != 'customer'"
+                    groups="jumillano_recorte.group_recorte_manager"
+                    help="Imputa el pago a los comprobantes abiertos del cliente, del más antiguo al más nuevo (vales al final)."
+                />
+            </header>
+        </field>
+    </record>
+
+    <!-- Menús -->
+    <menuitem
+        id="menu_jumillano_recorte_root"
+        name="Recorte"
+        parent="sale.sale_menu_root"
+        sequence="85"
+        groups="group_recorte_manager"
+    />
+    <menuitem
+        id="menu_jumillano_closure"
+        name="Cierres de reparto"
+        parent="menu_jumillano_recorte_root"
+        action="jumillano_closure_action"
+        sequence="10"
+    />
+    <menuitem
+        id="menu_jumillano_cierre_wizard"
+        name="Cierre del recorte"
+        parent="menu_jumillano_recorte_root"
+        action="jumillano_cierre_wizard_action"
+        sequence="20"
+    />
+    <menuitem
+        id="menu_jumillano_recaudacion"
+        name="Separar recaudación"
+        parent="menu_jumillano_recorte_root"
+        action="jumillano_recaudacion_wizard_action"
+        sequence="30"
+    />
+    <menuitem
+        id="menu_jumillano_compra"
+        name="Sugerido de compra A/B"
+        parent="menu_jumillano_recorte_root"
+        action="jumillano_compra_wizard_action"
+        sequence="40"
+    />
+    <menuitem
+        id="menu_jumillano_vales"
+        name="Vales"
+        parent="menu_jumillano_recorte_root"
+        action="jumillano_vale_action"
+        sequence="50"
+    />
+    <menuitem
+        id="menu_jumillano_efectivo_ratio"
+        name="% de efectivo a A"
+        parent="menu_jumillano_recorte_root"
+        action="jumillano_efectivo_ratio_action"
+        sequence="60"
+    />
+    <menuitem
+        id="menu_jumillano_gateway"
+        name="Pasarelas de pago"
+        parent="menu_jumillano_recorte_root"
+        action="jumillano_payment_gateway_action"
+        sequence="70"
+    />
+    <menuitem
+        id="menu_jumillano_esperado"
+        name="Esperado a depositar"
+        parent="menu_jumillano_recorte_root"
+        action="jumillano_esperado_report_action"
+        sequence="80"
+    />
+</odoo>
