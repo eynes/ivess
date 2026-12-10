@@ -1,4 +1,4 @@
-from odoo import api, models
+from odoo import api, fields, models
 
 
 class IvessPriceListReport(models.Model):
@@ -53,92 +53,48 @@ class IvessPriceListReport(models.Model):
         if not dist_pricelist:
             return {"error": "La distribución '%s' no tiene lista de precios asignada." % distribution_name}
 
-        dist_products = self._get_pricelist_products(dist_pricelist)
-
-        base_prices = {}
-        for product in dist_products:
-            if not product.default_code:
-                continue
-            item = self._has_product_rule_in_pricelist(product, dist_pricelist)
-            base_prices[product.default_code] = {
-                "price": dist_pricelist._get_product_price(product, 1.0),
-                "price_id": item.id if item else None,
-                "price_source": "pricelist",
-            }
+        base_prices = self._get_pricelist_prices(dist_pricelist)
 
         partners = self.env["res.partner"].search([
-            ("distribution", "=", distribution.id),
+            ("distributions_ids.distribution", "=", distribution.id),
             ("customer_code", "!=", False),
             ("active", "=", True),
         ])
 
         clients = []
         for partner in partners:
-            overrides = self._get_partner_overrides(partner, dist_products, base_prices)
+            overrides = self._get_partner_overrides(partner, base_prices)
             if overrides:
                 clients.append({
                     "customer_code": partner.customer_code,
-                    "products": overrides,
+                    "products": self._format_prices(overrides),
                 })
 
         return {
             "distribution": distribution_name,
-            "products": [
-                {"price_id": data["price_id"], "price_source": data["price_source"], "default_code": code, "price": data["price"]}
-                for code, data in base_prices.items()
-            ],
+            "products": self._format_prices(base_prices),
             "clients": clients,
         }
 
     def _get_by_customer(self, customer_code):
-        partner = self.env["res.partner"].search(
-            [("customer_code", "=", customer_code)], limit=1
-        )
+        partner = self.env["res.partner"].search([
+            ("customer_code", "=", customer_code),
+            ("active", "=", True),
+            ], limit=1)
         if not partner:
             return {"error": "No existe ningún cliente con el código '%s'." % customer_code}
 
-        distributions = partner.distribution
-        for dist_line in partner.distributions_ids:
-            distributions |= dist_line.distribution
-
-        if not distributions or len(distributions) > 1:
-            return {
-                "customer_code": customer_code,
-                "distributions": [],
-                "client_products": self._get_partner_overrides(
-                    partner, self.env["product.product"], {}
-                ),
-            }
-
-        dist_entries = []
-        for distribution in distributions:
-            dist_pricelist = distribution.pricelist_id
-            dist_products = (
-                self._get_pricelist_products(dist_pricelist) if dist_pricelist
-                else self.env["product.product"]
-            )
-            base_prices = {}
-            for product in dist_products:
-                if not product.default_code:
-                    continue
-                item = self._has_product_rule_in_pricelist(product, dist_pricelist)
-                base_prices[product.default_code] = {
-                    "price": dist_pricelist._get_product_price(product, 1.0),
-                    "price_id": item.id if item else None,
-                    "price_source": "pricelist",
-                }
-
-            dist_entries.append({
+        dist_entries = [
+            {
                 "distribution": distribution.name,
-                "products": [
-                    {"price_id": data["price_id"], "price_source": data["price_source"], "default_code": code, "price": data["price"]}
-                    for code, data in base_prices.items()
-                ],
-                "client_products": self._get_partner_overrides(partner, dist_products, base_prices),
-            })
+                "products": self._format_prices(self._get_pricelist_prices(distribution.pricelist_id)),
+            }
+            for distribution in partner.distributions_ids.distribution
+        ]
 
         return {
             "customer_code": customer_code,
+            "client_products": self._format_prices(self._get_partner_prices(partner)),
             "distributions": dist_entries,
         }
 
@@ -146,93 +102,80 @@ class IvessPriceListReport(models.Model):
     # Helpers internos
     # ------------------------------------------------------------------
 
-    def _get_partner_overrides(self, partner, dist_products, base_prices):
-        partner_pricelist = partner.property_product_pricelist
-        pricelist_products = (
-            self._get_pricelist_products(partner_pricelist) if partner_pricelist
-            else self.env["product.product"]
+    def _get_valid_items(self, pricelist):
+        """Reglas de la lista vigentes hoy (se descartan las futuras y las vencidas)."""
+        now = fields.Datetime.now()
+        return pricelist.item_ids.filtered(
+            lambda i: (not i.date_start or i.date_start <= now)
+            and (not i.date_end or i.date_end >= now)
         )
 
-        all_products = self.env["product.product"].browse(
-            list(dict.fromkeys(dist_products.ids + pricelist_products.ids + list({sp.product_id.id for sp in partner.special_price_ids if sp.product_id})))
-        )
+    def _get_item_products(self, item):
+        if item.applied_on == "0_product_variant":
+            return item.product_id
+        if item.applied_on == "1_product":
+            return item.product_tmpl_id.product_variant_ids
+        if item.applied_on == "2_product_category":
+            return self.env["product.product"].search([
+                ("categ_id", "child_of", item.categ_id.id),
+                ("active", "=", True),
+            ])
+        return self.env["product.product"].search([("active", "=", True)])
 
-        overrides = []
-        seen_codes = set()
-        for product in all_products:
-            code = product.default_code
-            if not code or code in seen_codes:
-                continue
-
-            special = partner.special_price_ids.filtered(
-                lambda sp, p=product: sp.product_id == p
-            )[:1]
-            if special:
-                price = special.special_price
-                price_id = special.id
-                price_source = "special_price"
-            else:
-                pricelist_item = partner_pricelist and self._has_product_rule_in_pricelist(product, partner_pricelist)
-                if not pricelist_item:
+    def _get_pricelist_prices(self, pricelist):
+        prices = {}
+        for item in self._get_valid_items(pricelist):
+            for product in self._get_item_products(item):
+                code = product.default_code
+                key = (code, item.min_quantity)
+                if not code or key in prices:
                     continue
-                list_price = partner_pricelist._get_product_price(product, 1.0)
-                price = list_price * (1 - partner.customer_discount_percentage / 100)
-                price_id = pricelist_item.id
-                price_source = "customer_pricelist"
+                price, rule_id = pricelist._get_product_price_rule(product, item.min_quantity or 1.0)
+                prices[key] = {
+                    "price": price,
+                    "price_id": rule_id or None,
+                    "price_source": "pricelist",
+                }
+        return prices
 
-            in_dist = product in dist_products
-            if in_dist and price == base_prices.get(code, {}).get("price", 0.0):
+    def _get_partner_prices(self, partner):
+        discount = 1 - partner.customer_discount_percentage / 100
+        prices = {
+            key: {**data, "price": data["price"] * discount, "price_source": "customer_pricelist"}
+            for key, data in self._get_pricelist_prices(partner.property_product_pricelist).items()
+        }
+
+        # El precio especial rige para cualquier cantidad: reemplaza todos los tramos del producto.
+        seen_products = set()
+        for special in partner.special_price_ids:
+            code = special.product_id.default_code
+            if not code or special.product_id in seen_products:
                 continue
+            seen_products.add(special.product_id)
+            prices = {key: data for key, data in prices.items() if key[0] != code}
+            prices[(code, 0.0)] = {
+                "price": special.special_price,
+                "price_id": special.id,
+                "price_source": "special_price",
+            }
+        return prices
 
-            overrides.append({"price_id": price_id, "price_source": price_source, "default_code": code, "price": price})
-            seen_codes.add(code)
-
+    def _get_partner_overrides(self, partner, base_prices):
+        overrides = {}
+        for key, partner_data in self._get_partner_prices(partner).items():
+            base_data = base_prices.get(key)
+            if base_data is None or partner_data["price"] != base_data["price"]:
+                overrides[key] = partner_data
         return overrides
 
-    def _get_pricelist_products(self, pricelist):
-        products = self.env["product.product"]
-        for item in pricelist.item_ids:
-            if item.applied_on == "0_product_variant":
-                products |= item.product_id
-            elif item.applied_on == "1_product":
-                products |= item.product_tmpl_id.product_variant_ids
-            elif item.applied_on == "2_product_category":
-                products |= self.env["product.product"].search([
-                    ("categ_id", "child_of", item.categ_id.id),
-                    ("active", "=", True),
-                ])
-            elif item.applied_on == "3_global":
-                products |= self.env["product.product"].search([("active", "=", True)])
-        return products
-
-    def _has_product_rule_in_pricelist(self, product, pricelist):
-        product_tmpl = product.product_tmpl_id
-        categ_ids = set()
-        categ = product_tmpl.categ_id
-        while categ:
-            categ_ids.add(categ.id)
-            categ = categ.parent_id
-
-        item = pricelist.item_ids.filtered(
-            lambda i: i.applied_on == "0_product_variant" and i.product_id == product
-        )
-        if item:
-            return item[0]
-
-        item = pricelist.item_ids.filtered(
-            lambda i: i.applied_on == "1_product" and i.product_tmpl_id == product_tmpl
-        )
-        if item:
-            return item[0]
-
-        item = pricelist.item_ids.filtered(
-            lambda i: i.applied_on == "2_product_category" and i.categ_id.id in categ_ids
-        )
-        if item:
-            return item[0]
-
-        item = pricelist.item_ids.filtered(lambda i: i.applied_on == "3_global")
-        if item:
-            return item[0]
-
-        return self.env["product.pricelist.item"].browse()
+    def _format_prices(self, prices):
+        return [
+            {
+                "price_id": data["price_id"],
+                "price_source": data["price_source"],
+                "default_code": code,
+                "min_quantity": min_quantity,
+                "price": data["price"],
+            }
+            for (code, min_quantity), data in prices.items()
+        ]
