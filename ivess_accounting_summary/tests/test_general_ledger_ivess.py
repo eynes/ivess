@@ -52,7 +52,11 @@ class TestGeneralLedgerIvess(IvessAccountingSummaryTestCommon):
         self.assertNotIn(self.invoice_b.id, only_summary)
         self.assertTrue({self.invoice_a.id, self.invoice_b.id} <= everything)
 
-    def test_option_off_keeps_everything(self):
+    def test_option_off_hides_summary_and_netting_entries(self):
         self._close_month()
         move_ids = self._move_ids(self._make_ledger_wizard())
+        # Se ven los comprobantes originales...
         self.assertTrue({self.invoice_a.id, self.invoice_b.id} <= move_ids)
+        # ...pero no los asientos de neteo ni los asientos resumen.
+        moves = self.env["account.move"].browse(move_ids)
+        self.assertFalse(moves.filtered("x_is_summary_entry"))

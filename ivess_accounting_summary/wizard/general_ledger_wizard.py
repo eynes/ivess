@@ -47,6 +47,10 @@ class GeneralLedgerReportWizard(models.TransientModel):
                     ),
                 ),
             ]
+        else:
+            # Sin "Listar asientos resumen" se ven los comprobantes originales:
+            # ni los asientos de neteo ni los asientos resumen del Diario Legal.
+            domain = list(domain) + [("move_id.x_is_summary_entry", "=", False)]
         return domain
 
     def _prepare_report_general_ledger(self):
