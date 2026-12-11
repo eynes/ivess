@@ -166,15 +166,31 @@ class DeliveryRouteClose(models.Model):
 
     def _confirm_sale_order_in_truck(self, order):
         """Confirma la venta y pasa su remito de salida a la ubicacion del
-        camion, porque al confirmar Odoo lo reserva en el almacen. Deja el
-        remito en la linea de la visita y en la de su rastrillo."""
+        camion (ver _move_order_pickings_to_truck)."""
         order.action_confirm()
+        self._move_order_pickings_to_truck(order)
+
+    def _move_order_pickings_to_truck(self, order):
+        """Pasa los remitos de salida de la venta a la ubicacion del camion,
+        porque al confirmar Odoo los reserva en el almacen, y los deja en la
+        linea de la visita y en la de su rastrillo. Devuelve los remitos.
+
+        Es idempotente: un remito que ya esta en el camion no se toca, para no
+        deshacer una reserva ya hecha ahi. Lo usan el cierre del recorrido y
+        la confirmacion manual de las ventas del servicio (ivess_webservice)."""
+        self.ensure_one()
+        truck = self.delivery_number_id.location_id
+        if not truck:
+            raise UserError(_("El reparto del recorrido %s no tiene ubicacion de camion.", self.display_name))
         pickings = order.picking_ids.filtered(lambda p: p.picking_type_code == 'outgoing' and p.state != 'cancel')
-        pickings.do_unreserve()
+        to_move = pickings.filtered(lambda p: p.state != 'done' and p.location_id != truck)
+        to_move.do_unreserve()
         # write() del picking propaga la ubicacion a sus moves
-        pickings.write({'location_id': self.delivery_number_id.location_id.id})
+        to_move.write({'location_id': truck.id})
         if pickings:
-            self.delivery_route_line_ids.filtered(lambda l: l.sale_order_id == order).stock_picking_id = pickings[0]
+            # sudo: quien confirma a mano puede no tener escritura sobre las lineas del recorrido
+            self.delivery_route_line_ids.filtered(lambda l: l.sale_order_id == order).sudo().stock_picking_id = pickings[0]
+        return pickings
 
     def _reserve_and_validate_picking(self, picking):
         """Reserva en la ubicacion del picking y lo valida. Sin stock suficiente
