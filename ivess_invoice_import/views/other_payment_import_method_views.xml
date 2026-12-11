@@ -1,0 +1,34 @@
+<odoo>
+    <record id="view_ivess_other_payment_import_method_list" model="ir.ui.view">
+        <field name="name">ivess.other.payment.import.method.list</field>
+        <field name="model">ivess.other.payment.import.method</field>
+        <field name="arch" type="xml">
+            <list editable="bottom">
+                <field name="name" />
+                <field name="journal_id" />
+                <field name="company_id" groups="base.group_multi_company" />
+            </list>
+        </field>
+    </record>
+
+    <record id="action_ivess_other_payment_import_method" model="ir.actions.act_window">
+        <field name="name">Métodos de pago (importación de otros pagos)</field>
+        <field name="res_model">ivess.other.payment.import.method</field>
+        <field name="view_mode">list</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Mapeá cada texto de la columna "Método de pago" del Excel de
+                otros pagos (ej. "Efectivo (CAJA21)") con el diario de
+                caja/banco de Odoo correspondiente.
+            </p>
+        </field>
+    </record>
+
+    <menuitem
+        id="menu_ivess_other_payment_import_method"
+        name="Métodos de pago (importación de otros pagos)"
+        parent="account.menu_finance_configuration"
+        action="action_ivess_other_payment_import_method"
+        sequence="202"
+    />
+</odoo>
