@@ -476,20 +476,23 @@ class IvessOperationDelivery(models.AbstractModel):
         (retry_line, target_line, error).
 
         Un cliente tiene como maximo dos lineas por recorrido (visita y una
-        revisita) y nunca se pisa una que ya tiene visita:
+        revisita), contando el rastrillo, y nunca se pisa una que ya tiene
+        visita ni una de rastrillo:
         - retry_line: ya hay una linea del cliente con la misma hora de visita
         (reintento tras un corte); no hay que escribir nada.
         - target_line: primera linea sin visita. Vacia si hay que crear una:
         con fuera_ruta=true la visita fuera de ruta, con fuera_ruta=false la
         revisita (tambien de un cliente que entro como fuera de ruta).
         - fuera_ruta=true exige que el cliente no tenga lineas; false, que tenga.
-        - Una tercera visita es error."""
+        - Una tercera linea (visita, revisita o rastrillo) es error."""
         
-        lines = self.env["delivery.route.line"].search([
+        # all_lines incluye el rastrillo y solo sirve para el tope de dos lineas;
+        # lines lo excluye: el rastrillo no se pisa ni cuenta como visita.
+        all_lines = self.env["delivery.route.line"].search([
             ("route_id", "=", recorrido.id),
             ("client_id", "=", cliente.id),
-            ("origin", "!=", "rastrillo"),
         ], order="sequence, id")
+        lines = all_lines.filtered(lambda l: l.origin != "rastrillo")
         none = lines.browse()
         retry_line = lines.filtered(lambda l: l.visit_date_hour == visit_date_hour)[:1]
         if retry_line:
@@ -502,8 +505,8 @@ class IvessOperationDelivery(models.AbstractModel):
                 cliente.customer_code, recorrido.delivery_number_id.location_id.aguas_idreparto,
             )
         free = lines.filtered(lambda l: not any(l[field] for field in ROUTE_LINE_VISIT_FIELDS))[:1]
-        if not free and ROUTE_LINE_ORIGIN_REVISIT in lines.mapped("origin"):
-            return none, none, "El cliente %s ya tiene visita y revisita en el recorrido del reparto %s." % (
+        if not free and len(all_lines) >= 2:
+            return none, none, "El cliente %s ya tiene el maximo de dos lineas en el recorrido del reparto %s." % (
                 cliente.customer_code, recorrido.delivery_number_id.location_id.aguas_idreparto,
             )
         return none, free, False
