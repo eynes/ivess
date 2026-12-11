@@ -1,7 +1,7 @@
 {
     "name": "Ivess Invoice Import",
     "version": "19.0.0.0.0",
-    "summary": "Importador de facturas y cobros de clientes desde archivo Excel (formato 'aguas')",
+    "summary": "Importador de facturas, cobros de clientes y otros pagos desde archivo Excel",
     "description": """
         Wizards de 3 pasos (subir archivo / previsualizar / confirmar):
 
@@ -49,6 +49,19 @@
           cheque), y se arma una línea de payment_mode_line_ids por cada
           diario resuelto, con el importe agrupado de las facturas
           aplicadas con ese medio de pago.
+
+        - Otros pagos: crea en borrador un "Otro pago" (account.payment.order
+          con other_payment=True, type="payment") por cada fila de un Excel
+          (una fila = un pago, con un único método de pago y un único
+          concepto). El diario se busca por nombre entre los diarios de tipo
+          pago de la compañía; el texto de "Método de pago" se resuelve contra
+          el mapeo configurable en Contabilidad > Configuración > Métodos de
+          pago (importación de otros pagos), que lo relaciona con un diario de
+          caja/banco; la cuenta del concepto se busca por código (primer token
+          de la celda). Deduplica contra account.payment.order y dentro del
+          archivo (fecha + Ref Pago + importe). Mismo esquema que cobros:
+          previsualización con errores exportables a CSV y creación en segundo
+          plano (cron) con barra de progreso.
     """,
     "author": "Eynes",
     "category": "Accounting",
@@ -60,9 +73,11 @@
         "views/invoice_import_tax_code_views.xml",
         "views/payment_import_payment_method_code_views.xml",
         "views/payment_import_retention_code_views.xml",
+        "views/other_payment_import_method_views.xml",
         "data/ir_cron.xml",
         "wizard/invoice_import_wizard_views.xml",
         "wizard/payment_import_wizard_views.xml",
+        "wizard/other_payment_import_wizard_views.xml",
     ],
     "assets": {
         "web.assets_backend": [

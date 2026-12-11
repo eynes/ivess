@@ -1,0 +1,145 @@
+<odoo>
+    <record id="view_ivess_other_payment_import_wizard_form" model="ir.ui.view">
+        <field name="name">ivess.other.payment.import.wizard.form</field>
+        <field name="model">ivess.other.payment.import.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Importar otros pagos desde Excel">
+                <field name="state" invisible="1" />
+
+                <div
+                    class="alert alert-warning"
+                    role="alert"
+                    invisible="state != 'interrupted'"
+                >
+                    <strong>La carga se interrumpió.</strong>
+                    Volvé a empezar: subí el archivo de nuevo y previsualizá. Los
+                    pagos que ya se habían creado se detectan como ya importados y
+                    no se duplican.
+                    <field name="process_error" invisible="not process_error" />
+                </div>
+
+                <!-- Paso 1: carga de archivo -->
+                <group invisible="state != 'upload'">
+                    <field name="filename" invisible="1" />
+                    <field name="file" filename="filename" />
+                </group>
+
+                <!-- Paso 2: previsualización / resultado -->
+                <group
+                    invisible="state not in ('preview', 'interrupted', 'done')"
+                    col="3"
+                >
+                    <field name="total_count" />
+                    <field name="ok_count" />
+                    <field name="error_count" />
+                </group>
+                <button
+                    name="action_export_errors"
+                    type="object"
+                    string="Exportar errores (CSV)"
+                    invisible="state not in ('preview', 'done') or error_count == 0"
+                />
+                <field
+                    name="result_line_ids"
+                    invisible="state not in ('preview', 'interrupted', 'done')"
+                >
+                    <list
+                        create="0"
+                        delete="0"
+                        edit="0"
+                        decoration-danger="has_error"
+                        decoration-success="resultado == 'ok'"
+                    >
+                        <field name="row_number" />
+                        <field name="fecha" />
+                        <field name="referencia" />
+                        <field name="journal_id" optional="show" />
+                        <field name="method_journal_id" optional="show" />
+                        <field name="account_id" optional="show" />
+                        <field name="importe_metodo" sum="Total" />
+                        <field name="resultado" />
+                        <field name="has_error" column_invisible="1" />
+                        <field name="error_message" />
+                        <field name="payment_order_id" optional="show" />
+                    </list>
+                </field>
+
+                <footer>
+                    <button
+                        name="action_preview"
+                        type="object"
+                        string="Previsualizar"
+                        class="btn-primary"
+                        invisible="state != 'upload'"
+                    />
+                    <button
+                        name="action_confirm"
+                        type="object"
+                        string="Confirmar importación"
+                        class="btn-primary"
+                        invisible="state != 'preview' or ok_count == 0"
+                        confirm="Se van a crear en borrador los otros pagos sin errores. ¿Confirmar?"
+                    />
+                    <button
+                        name="action_back_to_upload"
+                        type="object"
+                        string="Volver"
+                        invisible="state != 'preview'"
+                    />
+                    <button
+                        name="action_back_to_upload"
+                        type="object"
+                        string="Volver a empezar"
+                        class="btn-primary"
+                        invisible="state != 'interrupted'"
+                    />
+                    <button string="Cerrar" class="btn-secondary" special="cancel" />
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <!-- Vista liviana mientras se procesa: sin la lista de pagos, para poder
+         recargarla cada pocos segundos. -->
+    <record id="view_ivess_other_payment_import_wizard_progress" model="ir.ui.view">
+        <field name="name">ivess.other.payment.import.wizard.progress</field>
+        <field name="model">ivess.other.payment.import.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Importando otros pagos...">
+                <field name="state" invisible="1" />
+                <field name="progress_total" invisible="1" />
+                <field name="is_stalled" invisible="1" />
+                <div class="text-center py-4">
+                    <h3>Importando otros pagos…</h3>
+                    <p class="text-muted">
+                        Podés cerrar esta ventana: la importación sigue en segundo plano.
+                    </p>
+                    <field
+                        name="progress_done"
+                        widget="ivess_import_progressbar"
+                        options="{'max_value': 'progress_total'}"
+                    />
+                </div>
+                <footer>
+                    <button string="Cerrar" class="btn-secondary" special="cancel" />
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_ivess_other_payment_import_wizard" model="ir.actions.act_window">
+        <field name="name">Importar otros pagos (Excel)</field>
+        <field name="res_model">ivess.other.payment.import.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+        <field name="context">{'dialog_size': 'extra-large'}</field>
+    </record>
+
+    <menuitem
+        id="menu_ivess_other_payment_import"
+        name="Importar otros pagos (Excel)"
+        parent="account.menu_finance_payables"
+        action="action_ivess_other_payment_import_wizard"
+        sequence="122"
+    />
+</odoo>

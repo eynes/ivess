@@ -6,3 +6,5 @@ from . import payment_import_detail_line
 from . import payment_import_result_line
 from . import payment_import_wizard
 from . import payment_import_retention_line
+from . import other_payment_import_result_line
+from . import other_payment_import_wizard
