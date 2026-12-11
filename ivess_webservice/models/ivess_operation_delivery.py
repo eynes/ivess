@@ -879,8 +879,7 @@ class IvessOperationDelivery(models.AbstractModel):
                 lot_states[lot_key] = container.state
         return CustomerContainers(quantity, lots, lot_states)
 
-    def _create_sale_order(self, cliente, reparto, recorrido, item_venta, products_by_code, sale_containers, lot_by_key,
-                           order=None):
+    def _create_sale_order(self, cliente, reparto, recorrido, item_venta, products_by_code, sale_containers, lot_by_key, order=None):
         """Crea el pedido de venta en borrador. Con order (un pedido en borrador
         existente) no crea otro: reemplaza sus lineas por las nuevas y conserva
         el pedido y su id."""
@@ -908,6 +907,7 @@ class IvessOperationDelivery(models.AbstractModel):
             "partner_id": cliente.id,
             "warehouse_id": reparto.location_id.warehouse_id.id,
             "delivery_route_id": recorrido.id,
+            "ivess_from_app": True,
             "order_line": order_lines,
         })
         return order
