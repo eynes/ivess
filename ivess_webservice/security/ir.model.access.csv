@@ -74,3 +74,6 @@ access_res_partner_water_consumption_bot,res.partner.water.consumption.bot,logis
 access_water_container_bot,water.container.bot,logistic_custom_ivess.model_water_container,ivess_webservice.group_ivess_webservice_user,1,1,1,0
 
 access_import_clearance_bot,import.clearance.bot,account_import_clearance.model_import_clearance,ivess_webservice.group_ivess_webservice_user,1,0,0,0
+
+access_ivess_delivery_route_number_report_bot,ivess.delivery.route.number.report.bot,model_ivess_delivery_route_number_report,ivess_webservice.group_ivess_webservice_user,1,0,0,0
+access_delivery_route_number_category_bot,delivery.route.number.category.bot,logistic_custom_ivess.model_delivery_route_number_category,ivess_webservice.group_ivess_webservice_user,1,0,0,0
