@@ -11,7 +11,7 @@
           type="object"
           string="Deshacer cierre"
           groups="account.group_account_manager"
-          invisible="not x_is_legal_summary_entry or x_folio_legal or not x_summarized_move_count"
+          invisible="not x_is_legal_summary_entry or not x_summarized_move_count"
         />
             </xpath>
             <xpath expr="//div[@name='button_box']" position="inside">
@@ -73,11 +73,28 @@
             <xpath expr="//notebook" position="inside">
                 <page name="ivess_accounting_summary" string="Contabilidad Resumida">
                     <group>
-                        <field name="x_folio_legal" />
                         <field name="x_is_summary_entry" />
                         <field name="x_closed_by_summary_move_id" />
                     </group>
                 </page>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Los asientos de resumen/neteo no se revierten: se deshace el cierre.
+         Va en una vista aparte con prioridad mayor a la de l10n_ar_eynes (100),
+         que redefine el 'invisible' de este botón: si se aplicara antes, esa
+         redefinición pisaría esta condición. El botón estándar "Reverse
+         Entry" se ubica por su hotkey (única en el header) y se conserva la
+         condición que deja l10n_ar_eynes. -->
+    <record id="view_move_form_ivess_accounting_summary_no_reverse" model="ir.ui.view">
+        <field name="name">account.move.form.ivess.accounting.summary.no.reverse</field>
+        <field name="model">account.move</field>
+        <field name="inherit_id" ref="account.view_move_form" />
+        <field name="priority">101</field>
+        <field name="arch" type="xml">
+            <xpath expr="//header/button[@type='action'][@data-hotkey='z']" position="attributes">
+                <attribute name="invisible">(move_type != 'entry' and not context.get('journal_entry_like_ui')) or state != 'posted' or payment_state == 'reversed' or x_is_summary_entry</attribute>
             </xpath>
         </field>
     </record>
