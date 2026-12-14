@@ -1,3 +1,5 @@
+from lxml import etree
+
 from odoo.exceptions import RedirectWarning, UserError
 from odoo.tests import tagged
 
@@ -80,16 +82,29 @@ class TestUndoSummaryClosing(IvessAccountingSummaryTestCommon):
         self.assertIn("1 neteos", result["params"]["message"])
         self.assertEqual(result["params"]["next"]["res_model"], "account.move")
 
-    def test_undo_blocked_with_folio(self):
+    def test_undo_not_blocked_by_legacy_folio(self):
+        """El folio legal ya no existe como concepto: un valor viejo en
+        x_folio_legal no impide deshacer el cierre."""
         summary, _netting = self._close()
         summary.x_folio_legal = "1"
-        with self.assertRaises(UserError):
-            summary.action_undo_summary_closing()
-        summary.button_draft()
-        with self.assertRaises(UserError):
-            summary.unlink()
-        self.assertTrue(summary.exists())
-        self.assertEqual(self.invoice_a.x_closed_by_summary_move_id, summary)
+        action = summary.action_undo_summary_closing()
+        self.env[action["res_model"]].with_context(**action["context"]).create(
+            {}
+        ).action_confirm()
+        self.assertFalse(summary.exists())
+        self._assert_back_to_original()
+        self.assertFalse(self.invoice_a.x_closed_by_summary_move_id)
+
+    def test_reverse_button_hidden_on_summary_entries(self):
+        """Los asientos resumen/neteo no muestran "Revertir asiento"."""
+        arch = self.env["account.move"].get_view(
+            self.env.ref("account.view_move_form").id
+        )["arch"]
+        button = etree.fromstring(arch).xpath(
+            "//header/button[@type='action'][@data-hotkey='z']"
+        )
+        self.assertEqual(len(button), 1)
+        self.assertIn("x_is_summary_entry", button[0].get("invisible"))
 
     def test_undo_blocked_with_payment_on_debt_line(self):
         summary, _netting = self._close()
