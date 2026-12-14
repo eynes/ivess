@@ -11,6 +11,10 @@
         necesarias, invalida el caché entre tandas y resuelve los impuestos
         con una única búsqueda. El resultado del reporte es el mismo.
 
+        También reemplaza por SQL _ivess_get_summarized_payment_ids
+        (ivess_accounting_summary), que con "Listar asientos resumen" cargaba
+        todas las conciliaciones de la compañía en Python.
+
         Tamaño de tanda: parámetro de sistema
         ivess_journal_ledger_light.chunk_size (default 5000).
     """,
@@ -19,6 +23,7 @@
     "depends": [
         "account_financial_report",
         "l10n_ar_journal_ledger",
+        "ivess_accounting_summary",
     ],
     "data": [],
     "installable": True,
