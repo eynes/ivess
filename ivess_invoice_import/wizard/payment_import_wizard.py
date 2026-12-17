@@ -1278,9 +1278,11 @@ class IvessPaymentImportWizard(models.TransientModel):
 
     @staticmethod
     def _is_retention_only(group):
-        """Recibo cuyo total son solo retenciones: sin comprobantes
-        asociados, sin medio de pago y sin importe del movimiento. No
-        necesita medio de pago (no se cobró nada fuera de las retenciones)."""
+        """Recibo cuyo total son solo retenciones: sin medio de pago y sin
+        importe del movimiento. No necesita medio de pago (no se cobró nada
+        fuera de las retenciones). Puede ser a cuenta (sin comprobante
+        asociado) o aplicar a una factura: el cliente retiene sobre una
+        factura concreta y no paga nada más."""
         lines = group["lines"]
         retentions = group.get("retenciones") or []
         if not lines or not any(
@@ -1288,8 +1290,7 @@ class IvessPaymentImportWizard(models.TransientModel):
         ):
             return False
         return all(
-            IvessPaymentImportWizard._is_on_account_line(line)
-            and not line["medio_pago"]
+            not line["medio_pago"]
             and not IvessPaymentImportWizard._safe_amount_of(line)
             for line in lines
         )
@@ -1427,9 +1428,11 @@ class IvessPaymentImportWizard(models.TransientModel):
                     line["numero_compr_asoc"],
                 )
 
-            if retention_only:
-                # Recibo de solo retenciones: no hay medio de pago ni importe
-                # del movimiento; el total lo cubren las retenciones.
+            if retention_only and on_account:
+                # Recibo a cuenta de solo retenciones: no hay medio de pago
+                # ni importe del movimiento; el total lo cubren las
+                # retenciones. Si la línea aplica a una factura se toma el
+                # importe aplicado (bruto) como en cualquier otro recibo.
                 importe = 0.0
             elif on_account:
                 # Recibo sin factura asociada (pago a cuenta): no hay
