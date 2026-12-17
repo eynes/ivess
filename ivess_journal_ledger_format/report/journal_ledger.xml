@@ -1,0 +1,219 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <!-- La tabla del libro (sin agrupar y por diario) pasa a armarse por hojas:
+         comprobante en una línea, línea divisoria entre asientos y transporte
+         al final de cada hoja. El encabezado, el total general y las columnas
+         opcionales (socio, total) siguen siendo los de ivess_accounting_summary. -->
+    <template
+        id="report_journal_all"
+        priority="99"
+        inherit_id="account_financial_report.report_journal_all"
+    >
+        <xpath expr="//div[hasclass('data_table')]" position="replace">
+            <t t-set="sheets" t-value="ivess_pages.get('none', [])" />
+            <t t-set="sheet_group_total_label" t-value="False" />
+            <t t-call="ivess_journal_ledger_format.report_sheets" />
+        </xpath>
+    </template>
+
+    <template
+        id="report_journal_ledger_journal"
+        priority="99"
+        inherit_id="account_financial_report.report_journal_ledger_journal"
+    >
+        <xpath expr="//div[hasclass('data_table')]" position="replace">
+            <t t-set="sheets" t-value="ivess_pages.get(journal['id'], [])" />
+            <t t-set="sheet_group_total_label" t-value="'Total'" />
+            <t t-call="ivess_journal_ledger_format.report_sheets" />
+        </xpath>
+    </template>
+
+    <template id="report_sheets">
+        <t t-foreach="sheets" t-as="page">
+            <div t-att-style="'' if page_first else 'page-break-before: always;'">
+                <t t-call="ivess_journal_ledger_format.report_sheet" />
+            </div>
+        </t>
+    </template>
+
+    <template id="report_sheet">
+        <t t-set="cell_style" t-value="'white-space: nowrap; overflow: hidden;'" />
+        <div class="act_as_table data_table" style="width: 100%; table-layout: fixed;">
+            <div class="act_as_thead">
+                <div class="act_as_row labels">
+                    <div
+                        t-if="with_auto_sequence"
+                        class="act_as_cell"
+                        style="width: 5%;"
+                    >Secuencia</div>
+                    <div class="act_as_cell" style="width: 6%;">Asiento</div>
+                    <div class="act_as_cell" style="width: 13%;">Comprobante</div>
+                    <div class="act_as_cell" style="width: 7%;">Fecha</div>
+                    <div
+                        class="act_as_cell"
+                        t-att-style="'width: 20%;' if display_account_name else 'width: 9%;'"
+                    >Cuenta</div>
+                    <div
+                        t-if="not hide_partner"
+                        class="act_as_cell"
+                        style="width: 14%;"
+                    >Socio</div>
+                    <div class="act_as_cell">Referencia</div>
+                    <div class="act_as_cell" style="width: 9%;">Débito</div>
+                    <div class="act_as_cell" style="width: 9%;">Crédito</div>
+                    <div class="act_as_cell" style="width: 9%;">Total</div>
+                    <t t-if="display_currency">
+                        <div class="act_as_cell" style="width: 4%;">Mon.</div>
+                        <div class="act_as_cell" style="width: 8%;">Importe Mon.</div>
+                    </t>
+                </div>
+            </div>
+            <t t-foreach="page['rows']" t-as="row">
+                <t t-set="line" t-value="row['line']" />
+                <t
+                    t-set="cs"
+                    t-value="cell_style + ('border-top: 1px solid #000;' if row['first'] else '')"
+                />
+                <div class="act_as_row lines">
+                    <div
+                        t-if="with_auto_sequence"
+                        class="act_as_cell left"
+                        t-att-style="cs"
+                    >
+                        <span t-if="row['first']" t-out="line['auto_sequence']" />
+                    </div>
+                    <div class="act_as_cell left" t-att-style="cs">
+                        <span t-if="row['first']" t-out="line['entry_number']" />
+                    </div>
+                    <div class="act_as_cell left" t-att-style="cs">
+                        <span t-if="row['first']" t-out="row['entry']" />
+                    </div>
+                    <div class="act_as_cell left" t-att-style="cs">
+                        <span
+                            t-if="row['first']"
+                            t-out="line['date']"
+                            t-options="{'widget': 'date'}"
+                        />
+                    </div>
+                    <div class="act_as_cell left" t-att-style="cs">
+                        <span
+                            t-out="o._get_atr_from_dict(line['account_id'], account_ids_data, 'code')"
+                        />
+                        <span t-if="display_account_name">
+                            -
+                            <span
+                                t-out="o._get_atr_from_dict(line['account_id'], account_ids_data, 'name')"
+                            />
+                        </span>
+                    </div>
+                    <div
+                        t-if="not hide_partner"
+                        class="act_as_cell left"
+                        t-att-style="cs"
+                    >
+                        <span
+                            t-out="o._get_partner_name(line['partner_id'], partner_ids_data)"
+                        />
+                    </div>
+                    <div class="act_as_cell left" t-att-style="cs">
+                        <span
+                            t-if="line['label']"
+                            t-out="limit_text(line['label'], 'label_text_limit')"
+                        />
+                        <span t-if="not line['label']">/</span>
+                    </div>
+                    <div class="act_as_cell amount" t-att-style="cs">
+                        <span
+                            t-if="line['debit']"
+                            t-out="line['debit']"
+                            t-options="{'widget': 'float', 'precision': 2}"
+                        />
+                    </div>
+                    <div class="act_as_cell amount" t-att-style="cs">
+                        <span
+                            t-if="line['credit']"
+                            t-out="line['credit']"
+                            t-options="{'widget': 'float', 'precision': 2}"
+                        />
+                    </div>
+                    <div class="act_as_cell amount" t-att-style="cs">
+                        <span
+                            t-out="line['total']"
+                            t-options="{'widget': 'float', 'precision': 2}"
+                        />
+                    </div>
+                    <t t-if="display_currency">
+                        <div class="act_as_cell" t-att-style="cs">
+                            <span
+                                t-if="line['currency_id']"
+                                t-out="currency_ids_data.get(line['currency_id'], {}).get('name', '')"
+                            />
+                        </div>
+                        <div class="act_as_cell amount" t-att-style="cs">
+                            <span
+                                t-if="line['amount_currency']"
+                                t-out="line['amount_currency']"
+                                t-options="{'widget': 'float', 'precision': 2}"
+                            />
+                        </div>
+                    </t>
+                </div>
+            </t>
+            <t t-if="not page['is_last']">
+                <t t-set="summary_label" t-value="'Transporte'" />
+                <t t-set="summary_values" t-value="page['carry']" />
+                <t t-call="ivess_journal_ledger_format.report_summary_row" />
+            </t>
+            <t t-elif="sheet_group_total_label">
+                <t t-set="summary_label" t-value="sheet_group_total_label" />
+                <t t-set="summary_values" t-value="page['carry']" />
+                <t t-call="ivess_journal_ledger_format.report_summary_row" />
+            </t>
+        </div>
+    </template>
+
+    <!-- Última línea de cada hoja (transporte) y del grupo (total) -->
+    <template id="report_summary_row">
+        <div class="act_as_row lines" style="font-weight: bold;">
+            <div
+                t-if="with_auto_sequence"
+                class="act_as_cell"
+                style="border-top: 1px solid #000;"
+            />
+            <div class="act_as_cell" style="border-top: 1px solid #000;" />
+            <div class="act_as_cell" style="border-top: 1px solid #000;" />
+            <div class="act_as_cell" style="border-top: 1px solid #000;" />
+            <div class="act_as_cell" style="border-top: 1px solid #000;" />
+            <div
+                t-if="not hide_partner"
+                class="act_as_cell"
+                style="border-top: 1px solid #000;"
+            />
+            <div class="act_as_cell left" style="border-top: 1px solid #000;">
+                <span t-out="summary_label" />
+            </div>
+            <div class="act_as_cell amount" style="border-top: 1px solid #000;">
+                <span
+                    t-out="summary_values['debit']"
+                    t-options="{'widget': 'float', 'precision': 2}"
+                />
+            </div>
+            <div class="act_as_cell amount" style="border-top: 1px solid #000;">
+                <span
+                    t-out="summary_values['credit']"
+                    t-options="{'widget': 'float', 'precision': 2}"
+                />
+            </div>
+            <div class="act_as_cell amount" style="border-top: 1px solid #000;">
+                <span
+                    t-out="summary_values['total']"
+                    t-options="{'widget': 'float', 'precision': 2}"
+                />
+            </div>
+            <t t-if="display_currency">
+                <div class="act_as_cell" style="border-top: 1px solid #000;" />
+                <div class="act_as_cell" style="border-top: 1px solid #000;" />
+            </t>
+        </div>
+    </template>
+</odoo>
