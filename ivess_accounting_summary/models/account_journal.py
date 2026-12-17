@@ -9,9 +9,8 @@ class AccountJournal(models.Model):
         help=(
             "Marca este diario como parte del libro legal rubricado "
             "(Diario de Refundición y/o Cierre de Ejercicio). Solo los "
-            "asientos de estos diarios reciben folio legal correlativo "
-            "(x_folio_legal) y solo ellos pueden usarse como diario "
-            "destino en el Asistente de Cierre Mensual."
+            "asientos de estos diarios son los asientos resumen legales "
+            "y solo ellos pueden usarse como diario destino en el Asistente de Cierre Mensual."
         ),
     )
     x_is_operational_journal = fields.Boolean(
