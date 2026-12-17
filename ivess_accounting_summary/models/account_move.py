@@ -12,10 +12,9 @@ class AccountMove(models.Model):
         readonly=True,
         copy=False,
         help=(
-            "Número de folio correlativo del libro diario legal, asignado "
-            "por el proceso de foliación. Se asigna únicamente a los "
-            "asientos del Diario de Refundición y de Cierre de Ejercicio, "
-            "de forma independiente al número de asiento de gestión."
+            "Obsoleto: el folio legal lo reemplaza el número de asiento "
+            "de l10n_ar_eynes (entry_number). Ya no se muestra ni se usa; "
+            "el campo se conserva para no perder los valores cargados."
         ),
     )
     x_is_summary_entry = fields.Boolean(
@@ -134,16 +133,6 @@ class AccountMove(models.Model):
 
     def _ivess_check_can_undo_summary(self):
         self.ensure_one()
-        if self.x_folio_legal:
-            raise UserError(
-                _(
-                    "No se puede deshacer el cierre: el asiento %s ya tiene "
-                    "folio legal asignado (%s). Eliminarlo dejaría un hueco "
-                    "en la numeración correlativa del libro diario.",
-                    self.display_name,
-                    self.x_folio_legal,
-                )
-            )
         if self.line_ids.matched_debit_ids or self.line_ids.matched_credit_ids:
             raise UserError(
                 _(
@@ -409,26 +398,3 @@ class AccountMove(models.Model):
                 ):
                     move_ids.add(other.id)
         return list(move_ids)
-
-    def _ivess_renumber_legal_folio(self, company):
-        """Renumera x_folio_legal sin huecos para los diarios legales de `company`.
-
-        Recalcula desde cero, en orden de fecha, la numeración de TODOS los
-        asientos posteados de los diarios marcados x_is_legal_journal. Al
-        ser un recálculo completo e idempotente, nunca deja huecos ni
-        saltos, sin importar cuántas veces se ejecute ni qué haya pasado
-        en los diarios operativos.
-        """
-        moves = self.search(
-            [
-                ("company_id", "=", company.id),
-                ("journal_id.x_is_legal_journal", "=", True),
-                ("state", "=", "posted"),
-            ],
-            order="date asc, id asc",
-        )
-        for index, move in enumerate(moves, start=1):
-            folio = f"{index:06d}"
-            if move.x_folio_legal != folio:
-                move.x_folio_legal = folio
-        return moves

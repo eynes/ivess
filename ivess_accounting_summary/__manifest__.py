@@ -34,8 +34,8 @@
           muestra cuántos comprobantes y neteos se revierten) desconcilia y
           elimina los neteos de los diarios operativos y limpia las marcas
           de los comprobantes, que vuelven a poder resumirse. Se bloquea si
-          el asiento tiene folio legal o cobros aplicados sobre sus líneas
-          de deuda.
+          el asiento tiene cobros aplicados sobre sus líneas de deuda. En
+          los asientos resumen/neteo se oculta "Revertir asiento".
 
         - Fase 2 - Asistente de Cierre Mensual (Contabilidad > Cierre):
           dado un período y los diarios operativos a resumir, en una
@@ -47,10 +47,7 @@
           línea de deuda por cada comprobante abierto, trazable a su
           origen.
 
-        - Fase 3 - QWeb y Foliación Legal:
-          - Renumeración de Folio Legal (Contabilidad > Cierre):
-            recalcula x_folio_legal en orden de fecha, sin huecos, para
-            los diarios marcados x_is_legal_journal.
+        - Fase 3 - QWeb:
           - Impresión del Libro Diario (PDF): las cuentas marcadas
             x_summarize_on_report se colapsan en un único monto
             totalizador "(Resumen Global)", ocultando el desglose por
@@ -85,7 +82,6 @@
         "views/account_move_views.xml",
         "wizard/account_summary_closing_wizard_views.xml",
         "views/account_summary_job_views.xml",
-        "wizard/legal_folio_renumber_wizard_views.xml",
         "wizard/undo_summary_closing_wizard_views.xml",
         "wizard/journal_ledger_wizard_views.xml",
         "wizard/general_ledger_wizard_views.xml",
