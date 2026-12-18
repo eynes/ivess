@@ -10,9 +10,8 @@ class DeliveryRouteNumber(models.Model):
         "delivery_number_id",
         "partner_id",
         string="Partners a recortar",
-        help="Clientes del reparto a los que se les aplica el recorte. Cada uno tiene "
-        "su propio ratio. "
-        "Las ventas de B a clientes que no figuran acá quedan 100 % en B.",
+        help="Opcional. Vacío: el recorte aplica a todos los clientes del reparto. Con "
+        "clientes: solo a esos y las ventas de B al resto quedan 100 % en B.",
     )
     recorte_partner_id = fields.Many2one(
         "res.partner",
