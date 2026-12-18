@@ -16,3 +16,4 @@ access_jumillano_recaudacion_wizard,jumillano.recaudacion.wizard,model_jumillano
 access_jumillano_visit_intake_log_user,jumillano.visit.intake.log user,model_jumillano_visit_intake_log,base.group_user,1,0,0,0
 access_jumillano_visit_intake_log_manager,jumillano.visit.intake.log manager,model_jumillano_visit_intake_log,group_recorte_manager,1,1,1,1
 access_jumillano_visit_intake_log_ws,jumillano.visit.intake.log ws,model_jumillano_visit_intake_log,ivess_webservice.group_ivess_webservice_user,1,0,1,0
+access_jumillano_ratio_mass_wizard,jumillano.recorte.ratio.mass.wizard,model_jumillano_recorte_ratio_mass_wizard,group_recorte_manager,1,1,1,1

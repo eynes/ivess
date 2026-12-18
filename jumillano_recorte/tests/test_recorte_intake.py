@@ -258,6 +258,28 @@ class TestRecorteIntake(RecorteCommon):
         self.assertEqual(order.jumillano_cae_state, "done")
         self.assertEqual(order.jumillano_cae_attempts, 2)
 
+    def test_cae_error_is_recorded_when_invoicer_cannot_read_sales(self):
+        """El usuario que factura puede no ver las ventas: el error se anota igual y el
+        cron no se corta.
+        """
+        _res, order = self._visit()
+        self._age(order, 20)
+        invoicer = self.env["res.users"].create(
+            {
+                "name": "Facturador sin ventas",
+                "login": "cae_sin_ventas",
+                "company_id": self.company_a.id,
+                "company_ids": [(6, 0, [self.company_a.id, self.company_b.id])],
+                "group_ids": [(6, 0, [self.env.ref("base.group_user").id])],
+            }
+        )
+        self.env["ir.config_parameter"].sudo().set_param(
+            "jumillano_recorte.cae_user_id", invoicer.id
+        )
+        self.env["sale.order"]._jumillano_cron_emit_pending()
+        self.assertEqual(order.jumillano_cae_state, "error")
+        self.assertEqual(order.jumillano_cae_attempts, 1)
+
     def test_cae_ignores_orders_not_from_intake(self):
         order = self._b_order([(self.p1, 1)])
         self.assertFalse(order.jumillano_cae_state)
