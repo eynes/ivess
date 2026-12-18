@@ -145,20 +145,25 @@ class SaleOrder(models.Model):
                 or order.jumillano_cae_user_id
                 or order.create_uid
             )
-            order = order.with_user(invoicer).with_company(order.company_id)
+            # La factura se arma con el usuario facturador, pero el estado del CAE se
+            # registra con ``order`` (sudo): si ese usuario no ve las ventas, anotar el
+            # error no debe cortar el cron.
+            as_invoicer = order.with_user(invoicer).with_company(order.company_id)
             try:
                 with self.env.cr.savepoint():
-                    invoices = order.invoice_ids.filtered(lambda m: m.state == "draft")
+                    invoices = as_invoicer.invoice_ids.filtered(
+                        lambda m: m.state == "draft"
+                    )
                     if not invoices:
-                        invoices = order._create_invoices()
+                        invoices = as_invoicer._create_invoices()
                     invoices.action_post()
-            except Exception as exc:  # noqa: BLE001 - cualquier falla (ARCA caído, validación) reintenta
+            except Exception as exc:  # noqa: BLE001 - cualquier falla reintenta
                 message = (
                     exc.args[0]
                     if isinstance(exc, UserError) and exc.args
                     else repr(exc)
                 )
-                order.write(
+                order.sudo().write(
                     {
                         "jumillano_cae_state": "error",
                         "jumillano_cae_error": message,
@@ -166,7 +171,7 @@ class SaleOrder(models.Model):
                     }
                 )
             else:
-                order.write(
+                order.sudo().write(
                     {
                         "jumillano_cae_state": "done",
                         "jumillano_cae_error": False,
