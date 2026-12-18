@@ -26,10 +26,10 @@ class JumillanoRecorteRatio(models.Model):
     partner_id = fields.Many2one(
         "res.partner",
         string="Partner",
-        required=True,
         index=True,
         ondelete="cascade",
-        help="Cliente del reparto al que se le aplica este ratio.",
+        help="Vacío: el ratio aplica a todos los clientes que visitan el reparto. "
+        "Con cliente: es una excepción que tiene prioridad sobre el general.",
     )
     product_id = fields.Many2one(
         "product.product",
@@ -50,7 +50,7 @@ class JumillanoRecorteRatio(models.Model):
             rec.display_name = self.env._(
                 "Reparto %(r)s · %(c)s · %(p)s · %(pct)s %%",
                 r=rec.delivery_number_id.display_name or "-",
-                c=rec.partner_id.display_name or "-",
+                c=rec.partner_id.display_name or self.env._("Todos"),
                 p=rec.product_id.display_name or "-",
                 pct=rec.percentage,
             )
@@ -66,19 +66,20 @@ class JumillanoRecorteRatio(models.Model):
     @api.model
     def get_ratio(self, delivery_number, partner, product, date=None):
         """Porcentaje R% vigente en ``date`` para el partner o None si no hay ratio
-        cargado.
+        cargado. El ratio del partner tiene prioridad; si no tiene, rige el general
+        del reparto (sin partner).
         """
         date = date or fields.Date.context_today(self)
-        rec = self.search(
-            [
-                ("delivery_number_id", "=", delivery_number.id),
-                ("partner_id", "=", partner.id),
-                ("product_id", "=", product.id),
-                ("date_from", "<=", date),
-                "|",
-                ("date_to", "=", False),
-                ("date_to", ">=", date),
-            ],
-            limit=1,
-        )
-        return rec.percentage if rec else None
+        domain = [
+            ("delivery_number_id", "=", delivery_number.id),
+            ("product_id", "=", product.id),
+            ("date_from", "<=", date),
+            "|",
+            ("date_to", "=", False),
+            ("date_to", ">=", date),
+        ]
+        for partner_id in (partner.id, False) if partner else (False,):
+            rec = self.search(domain + [("partner_id", "=", partner_id)], limit=1)
+            if rec:
+                return rec.percentage
+        return None

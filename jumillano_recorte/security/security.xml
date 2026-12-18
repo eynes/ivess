@@ -16,4 +16,16 @@
     <record id="base.group_system" model="res.groups">
         <field name="implied_ids" eval="[(4, ref('group_recorte_fiscal_status'))]" />
     </record>
+
+    <!-- El cliente con agrupador lo ven (y usan) las empresas de su grupo, aunque su
+    company_id sea solo A; sin agrupador rige la regla estándar. Un cliente
+    compartido con agrupador deja de ser visible para empresas ajenas al grupo.
+    La regla del core está en noupdate: se reescribe con write en cada actualización
+    y el uninstall_hook restaura el dominio original. -->
+    <function model="ir.rule" name="write">
+        <value eval="[ref('base.res_partner_rule')]" />
+        <value
+            eval="{'domain_force': &quot;['|', ('partner_share', '=', False), '|', ('company_group_id.company_ids', 'in', company_ids), '&amp;', ('company_group_id', '=', False), '|', ('company_id', 'parent_of', company_ids), ('company_id', '=', False)]&quot;}"
+        />
+    </function>
 </odoo>

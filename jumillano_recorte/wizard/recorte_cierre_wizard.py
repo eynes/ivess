@@ -65,10 +65,12 @@ class JumillanoRecorteCierreWizard(models.TransientModel):
         closure = self.closure_id or self.env["jumillano.delivery.route.closure"].new(
             {"delivery_number_id": self.delivery_number_id, "date": self.date}
         )
+        # Sin partners cargados el recorte aplica a todos los clientes del reparto
+        # (ratios generales); con partners, solo a esos.
         partners = self.delivery_number_id.recorte_partner_ids.commercial_partner_id
         return closure._day_orders(self.company_b_id).filtered(
             lambda o: not o.recorte_order_id
-            and o.partner_id.commercial_partner_id in partners
+            and (not partners or o.partner_id.commercial_partner_id in partners)
         )
 
     def action_confirm(self):
@@ -79,14 +81,11 @@ class JumillanoRecorteCierreWizard(models.TransientModel):
             return self._notify(
                 self.env._("Día no laborable: no se creó ningún documento.")
             )
-        if not self.delivery_number_id.recorte_partner_ids:
-            raise UserError(self.env._("El reparto no tiene partners a recortar."))
         b_orders = self._b_orders()
         if not b_orders:
             return self._notify(
                 self.env._(
-                    "No hay OV de B pendientes de recorte para los partners a recortar "
-                    "de ese reparto y fecha."
+                    "No hay OV de B pendientes de recorte para ese reparto y fecha."
                 )
             )
 
