@@ -76,12 +76,18 @@ class IvessOperationDelivery(models.AbstractModel):
             [("customer_code", "=", code)], limit=1
         )
         company = cliente and self._recorte_company(cliente)
-        if company and cliente.company_id and cliente.company_id != company:
+        if (
+            company
+            and cliente.company_id
+            and cliente.company_id != company
+            and company not in cliente.company_group_id.company_ids
+        ):
             return {
                 "error": (
                     f"El cliente {code} pertenece solo a la compañía "
                     f"{cliente.company_id.name} y su venta va a {company.name}: dejá "
-                    "el cliente sin compañía (compartido) para operar en ambas."
+                    "el cliente sin compañía (compartido) o asignale el agrupador de "
+                    "empresas para operar en ambas."
                 )
             }
         return None

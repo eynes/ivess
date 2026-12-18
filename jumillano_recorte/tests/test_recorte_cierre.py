@@ -93,12 +93,16 @@ class TestRecorteCierre(RecorteCommon):
         self._wizard().action_confirm()
         self.assertEqual(self.env["sale.order"].search_count(domain), count)
 
-    def test_no_partner_blocks(self):
+    def test_no_partner_list_applies_to_all(self):
+        """Sin partners a recortar el recorte aplica a todos los clientes del reparto."""
         self.number.recorte_partner_ids = False
         self._ratio(self.p1, 60)
         self._b_order([(self.p1, 10)])
-        with self.assertRaises(UserError):
-            self._wizard().action_confirm()
+        self._wizard().action_confirm()
+        a_orders = self.env["sale.order"].search(
+            [("company_id", "=", self.company_a.id), ("partner_id", "=", self.client.id)]
+        )
+        self.assertTrue(a_orders)
 
     def test_multiple_partners_each_with_own_ratio(self):
         """Cada partner a recortar usa su ratio y recibe su propia OV en A; B queda con

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <record id="view_partner_form_company_group" model="ir.ui.view">
+        <field name="name">res.partner.form.company.group</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_form" />
+        <field name="arch" type="xml">
+            <xpath
+                expr="//field[@name='company_id'][@groups='base.group_multi_company']"
+                position="after"
+            >
+                <field
+                    name="company_group_id"
+                    groups="base.group_multi_company"
+                    options="{'no_create': True}"
+                    readonly="parent_id"
+                    force_save="1"
+                />
+            </xpath>
+        </field>
+    </record>
+</odoo>
