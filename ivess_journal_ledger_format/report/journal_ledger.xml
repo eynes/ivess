@@ -28,6 +28,31 @@
         </xpath>
     </template>
 
+    <!-- TOTAL general: mismas columnas de importes que las hojas, más anchas que
+         las de ivess_accounting_summary (8,65 %) para que los importes grandes no
+         queden pegados entre sí. -->
+    <template
+        id="report_journal_ledger_base_total"
+        priority="99"
+        inherit_id="account_financial_report.report_journal_ledger_base"
+    >
+        <xpath
+            expr="//div[@name='grand_total']/div[hasclass('first_column')]"
+            position="attributes"
+        >
+            <attribute name="style">width: 67%;</attribute>
+        </xpath>
+        <xpath expr="//div[@name='grand_total']/div[@name='debit']" position="attributes">
+            <attribute name="style">width: 11%;</attribute>
+        </xpath>
+        <xpath expr="//div[@name='grand_total']/div[@name='credit']" position="attributes">
+            <attribute name="style">width: 11%;</attribute>
+        </xpath>
+        <xpath expr="//div[@name='grand_total']/div[@name='total']" position="attributes">
+            <attribute name="style">width: 11%;</attribute>
+        </xpath>
+    </template>
+
     <template id="report_sheets">
         <t t-foreach="sheets" t-as="page">
             <div t-att-style="'' if page_first else 'page-break-before: always;'">
@@ -51,23 +76,28 @@
                     <div class="act_as_cell" style="width: 7%;">Fecha</div>
                     <div
                         class="act_as_cell"
-                        t-att-style="'width: 20%;' if display_account_name else 'width: 9%;'"
+                        t-att-style="'width: 18%;' if display_account_name else 'width: 9%;'"
                     >Cuenta</div>
                     <div
                         t-if="not hide_partner"
                         class="act_as_cell"
-                        style="width: 14%;"
+                        style="width: 12%;"
                     >Socio</div>
                     <div class="act_as_cell">Referencia</div>
-                    <div class="act_as_cell" style="width: 9%;">Débito</div>
-                    <div class="act_as_cell" style="width: 9%;">Crédito</div>
-                    <div class="act_as_cell" style="width: 9%;">Total</div>
+                    <div class="act_as_cell" style="width: 11%;">Débito</div>
+                    <div class="act_as_cell" style="width: 11%;">Crédito</div>
+                    <div class="act_as_cell" style="width: 11%;">Total</div>
                     <t t-if="display_currency">
                         <div class="act_as_cell" style="width: 4%;">Mon.</div>
                         <div class="act_as_cell" style="width: 8%;">Importe Mon.</div>
                     </t>
                 </div>
             </div>
+            <t t-if="page['carry_in']">
+                <t t-set="summary_label" t-value="'Transporte'" />
+                <t t-set="summary_values" t-value="page['carry_in']" />
+                <t t-call="ivess_journal_ledger_format.report_summary_row" />
+            </t>
             <t t-foreach="page['rows']" t-as="row">
                 <t t-set="line" t-value="row['line']" />
                 <t
