@@ -1,27 +1,8 @@
 import re
 from collections import defaultdict
 
-from odoo import _, api, fields, models, tools
+from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
-
-# Campo de la dirección de entrega en la ficha -> campo de dirección del
-# contacto de entrega automático.
-DELIVERY_ADDRESS_FIELDS = {
-    "delivery_street": "street",
-    "delivery_street2": "street2",
-    "delivery_num": "num",
-    "delivery_floor": "floor",
-    "delivery_door": "door",
-    "delivery_apartment": "apartment",
-    "delivery_city": "city",
-    "delivery_city_id": "city_id",
-    "delivery_state_id": "state_id",
-    "delivery_zip": "zip",
-    "delivery_country_id": "country_id",
-}
-# Datos del cliente que el remito imprime del contacto de entrega.
-DELIVERY_CONTACT_FIELDS = ("name", "phone", "email")
-
 
 class ResPartner(models.Model):
     _inherit = "res.partner"
@@ -98,65 +79,13 @@ class ResPartner(models.Model):
         index=True,
         help="Contacto que se hace cargo de la deuda de esta cuenta.",
     )
-    delivery_street = fields.Char(string="Calle de Entrega")
-    delivery_street2 = fields.Char(string="Calle 2 de Entrega")
-    delivery_street_name = fields.Char(
-        string="Nombre de Calle de Entrega",
-        compute="_compute_delivery_street_data",
-        inverse="_inverse_delivery_street_data",
-        store=True,
-    )
-    delivery_street_number = fields.Char(
-        string="Altura de Entrega",
-        compute="_compute_delivery_street_data",
-        inverse="_inverse_delivery_street_data",
-        store=True,
-    )
-    delivery_street_number2 = fields.Char(
-        string="Altura 2 de Entrega",
-        compute="_compute_delivery_street_data",
-        inverse="_inverse_delivery_street_data",
-        store=True,
-    )
-    delivery_num = fields.Char(string="Número de Entrega", size=5)
-    delivery_floor = fields.Char(string="Piso de Entrega", size=3)
-    delivery_door = fields.Char(string="Puerta de Entrega", size=3)
-    delivery_apartment = fields.Char(string="Departamento de Entrega", size=4)
-    delivery_city = fields.Char(string="Ciudad de Entrega")
-    delivery_city_id = fields.Many2one(
-        comodel_name="res.city",
-        string="Ciudad de Entrega (ID)",
-    )
-    delivery_state_id = fields.Many2one(
-        comodel_name="res.country.state",
-        string="Provincia de Entrega",
-        domain="[('country_id', '=?', delivery_country_id)]",
-    )
-    delivery_zip = fields.Char(string="Código Postal de Entrega")
-    delivery_country_id = fields.Many2one(
-        comodel_name="res.country",
-        string="País de Entrega",
-    )
-    delivery_country_enforce_cities = fields.Boolean(
-        related="delivery_country_id.enforce_cities",
-    )
     direccion_completa = fields.Char(
         string="Dirección Completa",
         compute="_compute_direccion_completa",
         store=True,
         index="trigram",
-        help="Dirección de facturación, de entrega y observaciones de dirección"
-        " en un solo texto, para buscar por cualquier parte.",
-    )
-    delivery_partner_id = fields.Many2one(
-        comodel_name="res.partner",
-        string="Contacto de Entrega Automático",
-        copy=False,
-        index="btree_not_null",
-        ondelete="set null",
-        help="Dirección hija de tipo Entrega, archivada, que se mantiene sola"
-        " a partir de la dirección de entrega de la ficha. Es la que usan el"
-        " pedido, el remito y las percepciones.",
+        help="Dirección y observaciones de dirección en un solo texto, para buscar por"
+        " cualquier parte.",
     )
     vat_duplicado_ids = fields.Many2many(
         comodel_name="res.partner",
@@ -266,15 +195,11 @@ class ResPartner(models.Model):
 
     @api.depends(
         "street", "num", "floor", "door", "apartment", "street2", "city", "zip",
-        "delivery_street", "delivery_num", "delivery_floor", "delivery_door",
-        "delivery_apartment", "delivery_street2", "delivery_city", "delivery_zip",
         "address_details",
     )
     def _compute_direccion_completa(self):
         for partner in self:
-            facturacion = partner._texto_direccion("")
-            entrega = partner._texto_direccion("delivery_")
-            partes = [facturacion, entrega and _("Entrega: %s") % entrega, partner.address_details]
+            partes = [partner._texto_direccion(""), partner.address_details]
             partner.direccion_completa = " | ".join(p for p in partes if p) or False
 
     def _texto_direccion(self, prefijo):
@@ -291,28 +216,6 @@ class ResPartner(models.Model):
         if valor("zip"):
             texto += " (%s)" % valor("zip")
         return texto.strip(", ")
-
-    # La dirección de entrega replica a la actual: mismo corte de calle que
-    # base_address_extended hace sobre street y mismos onchanges de país,
-    # provincia y ciudad.
-    @api.depends("delivery_street")
-    def _compute_delivery_street_data(self):
-        for partner in self:
-            split = tools.street_split(partner.delivery_street)
-            partner.delivery_street_name = split["street_name"]
-            partner.delivery_street_number = split["street_number"]
-            partner.delivery_street_number2 = split["street_number2"]
-
-    def _inverse_delivery_street_data(self):
-        for partner in self:
-            street = (
-                (partner.delivery_street_name or "")
-                + " "
-                + (partner.delivery_street_number or "")
-            ).strip()
-            if partner.delivery_street_number2:
-                street = street + " - " + partner.delivery_street_number2
-            partner.delivery_street = street
 
     @api.depends("vat", "document_type_id", "parent_id")
     def _compute_vat_duplicado_ids(self):
@@ -353,31 +256,6 @@ class ResPartner(models.Model):
             if "csv_inherit_commercial" in self._fields:
                 self.csv_inherit_commercial = True
 
-    @api.onchange("delivery_country_id")
-    def _onchange_delivery_country_id(self):
-        country = self.delivery_country_id
-        if country and country != self.delivery_state_id.country_id:
-            self.delivery_state_id = False
-        if country and country != self.delivery_city_id.country_id:
-            self.delivery_city_id = False
-
-    @api.onchange("delivery_state_id")
-    def _onchange_delivery_state_id(self):
-        state_country = self.delivery_state_id.country_id
-        if state_country and self.delivery_country_id != state_country:
-            self.delivery_country_id = state_country
-
-    @api.onchange("delivery_city_id")
-    def _onchange_delivery_city_id(self):
-        if self.delivery_city_id:
-            self.delivery_city = self.delivery_city_id.name
-            self.delivery_zip = self.delivery_city_id.zipcode
-            self.delivery_state_id = self.delivery_city_id.state_id
-        elif self._origin:
-            self.delivery_city = False
-            self.delivery_zip = False
-            self.delivery_state_id = False
-
     @api.constrains("codigo_bejerman")
     def _check_codigo_bejerman(self):
         for partner in self:
@@ -409,27 +287,38 @@ class ResPartner(models.Model):
                     vals["csv_inherit_commercial"] = True
         partners = super().create(vals_list)
         partners._check_cliente_con_codigo()
-        if not self.env.context.get("sync_delivery_partner"):
-            partners.filtered(
-                lambda p: p._has_delivery_address()
-            )._sync_delivery_partner()
         return partners
 
     def write(self, vals):
         if vals.get("active") is False:
             self._check_madres_sin_hijas_activas()
         self._check_pending_water_containers_before_archiving(vals)
+        # base_geolocalize borra las coordenadas si cambia la calle; con la
+        # altura tiene que pasar lo mismo.
+        if "num" in vals and not ("partner_latitude" in vals and "partner_longitude" in vals):
+            vals = dict(vals, partner_latitude=0.0, partner_longitude=0.0)
         res = super().write(vals)
         if vals.keys() & {"is_customer", "customer_rank", "customer_code"}:
             self._check_cliente_con_codigo()
-        if not self.env.context.get("sync_delivery_partner"):
-            if vals.keys() & (set(DELIVERY_ADDRESS_FIELDS) | set(DELIVERY_CONTACT_FIELDS)):
-                self.filtered(
-                    lambda p: p.delivery_partner_id or p._has_delivery_address()
-                )._sync_delivery_partner()
-            if vals.keys() & set(DELIVERY_ADDRESS_FIELDS.values()):
-                self._sync_delivery_partner_back()
         return res
+
+    def geo_localize(self):
+        # base_geolocalize manda solo street, zip, city, state y country: la
+        # altura (num, de l10n_ar_eynes) queda afuera. Se geolocaliza de a un
+        # contacto y la altura viaja por contexto hasta _geo_localize.
+        result = True
+        for partner in self:
+            done = super(ResPartner, partner.with_context(ivess_geo_num=partner.num)).geo_localize()
+            result = result and done
+        return result
+
+    @api.model
+    def _geo_localize(self, street="", zip="", city="", state="", country=""):
+        num = (self.env.context.get("ivess_geo_num") or "").strip()
+        calle = (street or "").strip()
+        if num and calle and calle.split()[-1] != num:
+            street = "%s %s" % (calle, num)
+        return super()._geo_localize(street, zip, city, state, country)
 
     def _check_cliente_con_codigo(self):
         """Todo cliente tiene código de cliente (T17178). Se controla después
@@ -611,50 +500,6 @@ class ResPartner(models.Model):
                 "hijas": ", ".join((hijas - nueva_madre).mapped("name")) or _("ninguna otra hija"),
             }
         )
-
-    def address_get(self, adr_pref=None):
-        result = super().address_get(adr_pref)
-        if len(self) == 1 and self.delivery_partner_id and "delivery" in (adr_pref or ()):
-            result["delivery"] = self.delivery_partner_id.id
-        return result
-
-    def _has_delivery_address(self):
-        self.ensure_one()
-        return any(self[field] for field in DELIVERY_ADDRESS_FIELDS)
-
-    def _sync_delivery_partner(self):
-        """Crea o actualiza el contacto de entrega automático a partir de la
-        dirección de entrega de la ficha. Queda archivado para que no se vea
-        como contacto hijo ni lo tomen las hijas al buscar su dirección."""
-        for partner in self.with_context(sync_delivery_partner=True):
-            if not partner._has_delivery_address():
-                if partner.delivery_partner_id:
-                    partner.delivery_partner_id = False
-                continue
-            vals = {
-                target: partner._fields[source].convert_to_write(partner[source], partner)
-                for source, target in DELIVERY_ADDRESS_FIELDS.items()
-            }
-            vals.update({field: partner[field] for field in DELIVERY_CONTACT_FIELDS})
-            if partner.delivery_partner_id:
-                partner.delivery_partner_id.write(vals)
-            else:
-                vals.update(type="delivery", parent_id=partner.id, active=False)
-                partner.delivery_partner_id = partner.create(vals)
-
-    def _sync_delivery_partner_back(self):
-        """Si alguien edita la dirección del contacto de entrega automático
-        (por ejemplo desde el pedido), la lleva a la ficha del cliente."""
-        for shadow in self:
-            owner = shadow.parent_id
-            if not owner or owner.delivery_partner_id != shadow:
-                continue
-            owner.with_context(sync_delivery_partner=True).write(
-                {
-                    source: shadow._fields[target].convert_to_write(shadow[target], shadow)
-                    for source, target in DELIVERY_ADDRESS_FIELDS.items()
-                }
-            )
 
     def _set_multicompany_account_fiscal_position(self, property_account_position_id):
         # l10n_ar_eynes propaga property_account_position_id a las otras
