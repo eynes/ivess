@@ -1,8 +1,8 @@
 from odoo import models
 from odoo.tools import float_round
 
-DEFAULT_LINES_PER_PAGE = 75
-FIRST_PAGE_HEADER_LINES = 10
+DEFAULT_LINES_PER_PAGE = 56
+FIRST_PAGE_HEADER_LINES = 12
 
 
 class JournalLedgerReport(models.AbstractModel):
@@ -43,35 +43,67 @@ class JournalLedgerReport(models.AbstractModel):
 
         Cada línea del reporte ocupa un renglón (el PDF no corta texto en dos
         líneas), por lo que la cantidad de renglones por hoja es predecible.
-        La última línea de cada hoja es el transporte (acumulado hasta ahí) y la
-        del final del grupo es el total.
+        Un asiento nunca se parte entre dos hojas: si no entra entero en lo que
+        queda de la hoja, pasa completo a la siguiente (solo se parte un asiento
+        más largo que una hoja entera). Así el transporte siempre cierra con
+        asientos completos.
+
+        Cada hoja trae su transporte final (``carry``: acumulado hasta ahí; en la
+        última hoja del grupo es el total) y, desde la segunda, el transporte de
+        entrada (``carry_in``: el acumulado de la hoja anterior).
         """
         per_page = self._ivess_lines_per_page()
         rounding = currency.rounding
+        # Primera hoja: encabezado y una línea final (transporte / total).
+        # Resto: una línea inicial (transporte de entrada) y una final.
+        first_capacity = max(per_page - FIRST_PAGE_HEADER_LINES - 1, 1)
+        other_capacity = max(per_page - 2, 1)
+
+        moves = []
+        for row in rows:
+            if row["first"] or not moves:
+                moves.append([])
+            moves[-1].append(row)
+
         pages = []
         acc = {"debit": 0.0, "credit": 0.0, "total": 0.0}
-        pos = 0
-        capacity = per_page - FIRST_PAGE_HEADER_LINES
-        while pos < len(rows) or not pages:
-            # Una línea de la hoja se reserva para transporte / total.
-            chunk = rows[pos : pos + capacity - 1]
-            pos += len(chunk)
+        carry_in = None
+        chunk = []
+
+        def close_page():
+            nonlocal carry_in, chunk
             for row in chunk:
-                line = row["line"]
-                acc["debit"] += line["debit"]
-                acc["credit"] += line["credit"]
-                acc["total"] += line["total"]
+                for key in acc:
+                    acc[key] += row["line"][key]
+            carry = {
+                key: float_round(value, precision_rounding=rounding)
+                for key, value in acc.items()
+            }
             pages.append(
-                {
-                    "rows": chunk,
-                    "carry": {
-                        key: float_round(value, precision_rounding=rounding)
-                        for key, value in acc.items()
-                    },
-                    "is_last": pos >= len(rows),
-                }
+                {"rows": chunk, "carry_in": carry_in, "carry": carry, "is_last": False}
             )
-            capacity = per_page
+            carry_in = carry
+            chunk = []
+
+        for move_rows in moves:
+            pending = list(move_rows)
+            while pending:
+                capacity = other_capacity if pages else first_capacity
+                free = capacity - len(chunk)
+                if len(pending) <= free:
+                    chunk.extend(pending)
+                    pending = []
+                elif chunk:
+                    # No entra entero en esta hoja: pasa completo a la siguiente.
+                    close_page()
+                else:
+                    # Un asiento más largo que una hoja: no hay otra que partirlo.
+                    chunk.extend(pending[:free])
+                    pending = pending[free:]
+                    close_page()
+        if chunk or not pages:
+            close_page()
+        pages[-1]["is_last"] = True
         return pages
 
     def _ivess_get_pages(self, res, currency):
