@@ -193,7 +193,7 @@ class IvessOperationDelivery(models.AbstractModel):
         recorrido = self.env["delivery.route"].search([
             ("delivery_number_id", "=", reparto.id),
             ("delivery_date", "=", fecha_operacion),
-            ("state", "=", "in_progress"),
+            ("state", "in", ("in_progress", "return_to_factory")),
         ], limit=1)
         if not recorrido:
             return {"error": "No existe recorrido en progreso para el reparto %s en la fecha %s" % (aguas_idreparto, fecha_operacion)}
@@ -204,6 +204,8 @@ class IvessOperationDelivery(models.AbstractModel):
         if retry_line:
             # Reintento de una visita ya registrada: no se escribe nada.
             return self._build_retry_response(retry_line)
+        if fuera_ruta and recorrido.state == "return_to_factory":
+            return {"error": "El recorrido del reparto %s ya volvio a fabrica: no se pueden agregar clientes fuera de ruta." % aguas_idreparto}
 
         # Fase 4: validar venta, retiro y recambio contra la base (productos,
         # series y envases del cliente). Solo lee: un error se devuelve sin escribir.

@@ -82,3 +82,31 @@ Opcionales: `partner_phone`, `external_id`.
 Requiere que el usuario del webservice tenga asignado el grupo
 `helpdesk_maint_custom.group_helpdesk_refill` (se asigna a mano en prod,
 no viene por datos del módulo).
+
+## Servicios del recorrido de reparto (Jmobile)
+
+### `ivess.route.return` — Vuelta a fábrica
+
+`POST /json/2/ivess.route.return/return_to_factory`
+
+Pasa el recorrido del reparto de `En progreso` a `Vuelta a fábrica` y deja el
+mensaje "Vuelta a fábrica desde el servicio return_to_factory." en el chatter.
+Si el recorrido ya está en `Vuelta a fábrica` (la app reintenta) no escribe
+nada y responde igual. No crea registros.
+
+Parámetros (obligatorios): `nro_reparto` (int, `aguas_idreparto` de la
+ubicación del reparto) y `fecha_operacion` (`AAAA-MM-DD`, fecha del recorrido).
+
+Respuesta: `{"route_id": <id del recorrido>, "state": "return_to_factory"}`.
+
+Errores (`{"error": "..."}`):
+- `No existe ubicacion asociada al nro de reparto provisto.`
+- `No existe reparto asociado a la ubicacion del nro de reparto provisto.`
+- `Formato invalido: fecha_operacion debe ser YYYY-MM-DD.`
+- `No existe recorrido en progreso para el reparto <nro> en la fecha <fecha>`
+
+Con el recorrido en `Vuelta a fábrica` siguen funcionando `send_operation` y
+`update_operation` sobre clientes del recorrido, y `get_roadmap` lo sigue
+devolviendo como vigente. `send_operation` con `fuera_ruta=true` devuelve
+`El recorrido del reparto <nro> ya volvio a fabrica: no se pueden agregar
+clientes fuera de ruta.` (salvo que sea el reintento de una visita ya grabada).
