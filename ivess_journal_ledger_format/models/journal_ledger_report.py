@@ -127,4 +127,5 @@ class JournalLedgerReport(models.AbstractModel):
         res = super()._get_report_values(docids, data)
         company = self.env["res.company"].browse(data["company_id"])
         res["ivess_pages"] = self._ivess_get_pages(res, company.currency_id)
+        res["hide_voucher"] = res["docs"].hide_voucher
         return res

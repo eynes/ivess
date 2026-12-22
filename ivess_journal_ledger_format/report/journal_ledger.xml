@@ -72,10 +72,14 @@
                         style="width: 5%;"
                     >Secuencia</div>
                     <div class="act_as_cell" style="width: 6%;">Asiento</div>
-                    <div class="act_as_cell" style="width: 13%;">Comprobante</div>
+                    <div
+                        t-if="not hide_voucher"
+                        class="act_as_cell"
+                        style="width: 13%;"
+                    >Comprobante</div>
                     <div class="act_as_cell" style="width: 7%;">Fecha</div>
                     <div
-                        class="act_as_cell"
+                        class="act_as_cell left"
                         t-att-style="'width: 18%;' if display_account_name else 'width: 9%;'"
                     >Cuenta</div>
                     <div
@@ -83,10 +87,10 @@
                         class="act_as_cell"
                         style="width: 12%;"
                     >Socio</div>
-                    <div class="act_as_cell">Referencia</div>
-                    <div class="act_as_cell" style="width: 11%;">Débito</div>
-                    <div class="act_as_cell" style="width: 11%;">Crédito</div>
-                    <div class="act_as_cell" style="width: 11%;">Total</div>
+                    <div class="act_as_cell left">Referencia</div>
+                    <div class="act_as_cell amount" style="width: 11%;">Débito</div>
+                    <div class="act_as_cell amount" style="width: 11%;">Crédito</div>
+                    <div class="act_as_cell amount" style="width: 11%;">Total</div>
                     <t t-if="display_currency">
                         <div class="act_as_cell" style="width: 4%;">Mon.</div>
                         <div class="act_as_cell" style="width: 8%;">Importe Mon.</div>
@@ -115,7 +119,11 @@
                     <div class="act_as_cell left" t-att-style="cs">
                         <span t-if="row['first']" t-out="line['entry_number']" />
                     </div>
-                    <div class="act_as_cell left" t-att-style="cs">
+                    <div
+                        t-if="not hide_voucher"
+                        class="act_as_cell left"
+                        t-att-style="cs"
+                    >
                         <span t-if="row['first']" t-out="row['entry']" />
                     </div>
                     <div class="act_as_cell left" t-att-style="cs">
@@ -212,7 +220,11 @@
             />
             <div class="act_as_cell" style="border-top: 1px solid #000;" />
             <div class="act_as_cell" style="border-top: 1px solid #000;" />
-            <div class="act_as_cell" style="border-top: 1px solid #000;" />
+            <div
+                t-if="not hide_voucher"
+                class="act_as_cell"
+                style="border-top: 1px solid #000;"
+            />
             <div class="act_as_cell" style="border-top: 1px solid #000;" />
             <div
                 t-if="not hide_partner"
