@@ -1,6 +1,6 @@
 {
     "name": "Ivess Journal Ledger Format",
-    "version": "19.0.1.0.1",
+    "version": "19.0.1.1.0",
     "summary": "Libro Diario (OCA) en PDF/vista: comprobante en una línea, línea "
     "divisoria entre asientos y transporte al final de cada hoja",
     "author": "Eynes",
@@ -11,6 +11,7 @@
     ],
     "data": [
         "report/journal_ledger.xml",
+        "wizard/journal_ledger_wizard_views.xml",
     ],
     "installable": True,
     "application": False,
