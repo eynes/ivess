@@ -36,6 +36,14 @@
         priority="99"
         inherit_id="account_financial_report.report_journal_ledger_base"
     >
+        <!-- Alineación en CSS plano: hay copias de account_financial_report con
+             report.css anidado, que wkhtmltopdf ignora y deja todo centrado. -->
+        <xpath expr="//div[hasclass('page')]" position="inside">
+            <style>
+                .data_table .act_as_cell.left { text-align: left; }
+                .data_table .act_as_cell.amount { text-align: right; }
+            </style>
+        </xpath>
         <xpath
             expr="//div[@name='grand_total']/div[hasclass('first_column')]"
             position="attributes"
