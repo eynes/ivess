@@ -17,6 +17,7 @@ class IvessDeliveryAndAssignedRouteReport(models.Model):
     allow_free_of_charge = fields.Boolean(readonly=True)
     is_technical_delivery = fields.Boolean(readonly=True)
     number = fields.Integer(readonly=True)
+    license_plate = fields.Char(readonly=True)
     allow_cash_sale = fields.Boolean(readonly=True)
     allow_manual_address = fields.Boolean(readonly=True)
     allow_closing_with_rake = fields.Boolean(readonly=True)
@@ -46,6 +47,7 @@ class IvessDeliveryAndAssignedRouteReport(models.Model):
                     drn.allow_free_of_charge AS allow_free_of_charge,
                     drn.is_technical_delivery AS is_technical_delivery,
                     drn.number AS number,
+                    drn.license_plate AS license_plate,
                     drn.allow_cash_sale AS allow_cash_sale,
                     drn.allow_manual_address AS allow_manual_address,
                     drn.allow_closing_with_rake AS allow_closing_with_rake,
@@ -108,6 +110,7 @@ class IvessDeliveryAndAssignedRouteReport(models.Model):
             'allow_free_of_charge',
             'is_technical_delivery',
             'number',
+            'license_plate',
             'allow_cash_sale',
             'allow_manual_address',
             'allow_closing_with_rake',
