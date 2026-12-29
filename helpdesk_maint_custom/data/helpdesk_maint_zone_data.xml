@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <data noupdate="1">
+        <record id="zone_siphons_line" model="helpdesk.maint.zone">
+            <field name="name">Línea Sifones</field>
+            <field name="sequence">10</field>
+        </record>
+        <record id="zone_cold_heat" model="helpdesk.maint.zone">
+            <field name="name">Frío/Calor</field>
+            <field name="sequence">20</field>
+        </record>
+        <record id="zone_lavazza" model="helpdesk.maint.zone">
+            <field name="name">Lavazza</field>
+            <field name="sequence">30</field>
+        </record>
+        <record id="zone_building_plant" model="helpdesk.maint.zone">
+            <field name="name">Edificio Planta</field>
+            <field name="sequence">40</field>
+        </record>
+        <record id="zone_positive_impact" model="helpdesk.maint.zone">
+            <field name="name">Impacto positivo</field>
+            <field name="sequence">50</field>
+        </record>
+        <record id="zone_la_plata" model="helpdesk.maint.zone">
+            <field name="name">La Plata</field>
+            <field name="sequence">60</field>
+        </record>
+        <record id="zone_bottled_line" model="helpdesk.maint.zone">
+            <field name="name">Línea Botellones</field>
+            <field name="sequence">70</field>
+        </record>
+        <record id="zone_nafa" model="helpdesk.maint.zone">
+            <field name="name">Nafa</field>
+            <field name="sequence">80</field>
+        </record>
+        <record id="zone_auxiliary_services" model="helpdesk.maint.zone">
+            <field name="name">Servicios Auxiliares</field>
+            <field name="sequence">90</field>
+        </record>
+        <record id="zone_mechanical_workshop" model="helpdesk.maint.zone">
+            <field name="name">Taller mecánico</field>
+            <field name="sequence">100</field>
+        </record>
+        <record id="zone_water_treatment" model="helpdesk.maint.zone">
+            <field name="name">Tratamiento de agua</field>
+            <field name="sequence">110</field>
+        </record>
+    </data>
+
+    <!-- Habilita el campo en el editor de formularios del sitio web -->
+    <function model="ir.model.fields" name="formbuilder_whitelist">
+        <value>helpdesk.ticket</value>
+        <value eval="['zone_id']"/>
+    </function>
+</odoo>

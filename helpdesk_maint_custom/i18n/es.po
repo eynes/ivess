@@ -179,3 +179,24 @@ msgstr "Orden de Mantenimiento"
 #: code:addons/helpdesk_maint_custom/models/helpdesk_ticket.py:0
 msgid "Maintenance Orders"
 msgstr "Órdenes de Mantenimiento"
+
+#. module: helpdesk_maint_custom
+#: model:ir.model.fields,field_description:helpdesk_maint_custom.field_helpdesk_ticket__zone_id
+msgid "Zone"
+msgstr "Zona"
+
+#. module: helpdesk_maint_custom
+#: model:ir.actions.act_window,name:helpdesk_maint_custom.helpdesk_maint_zone_action
+#: model:ir.ui.menu,name:helpdesk_maint_custom.helpdesk_maint_zone_menu
+msgid "Zones"
+msgstr "Zonas"
+
+#. module: helpdesk_maint_custom
+#: model:ir.model,name:helpdesk_maint_custom.model_helpdesk_maint_zone
+msgid "Maintenance Ticket Zone"
+msgstr "Zona de ticket de mantenimiento"
+
+#. module: helpdesk_maint_custom
+#: model:ir.model.constraint,message:helpdesk_maint_custom.constraint_helpdesk_maint_zone_name_uniq
+msgid "The zone name must be unique."
+msgstr "El nombre de la zona debe ser único."

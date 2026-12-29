@@ -136,6 +136,10 @@ class HelpdeskTicket(models.Model):
     require_signature = fields.Boolean(string="Requires Signature")
     signature = fields.Binary(string="Signature", attachment=True)
     internal_note = fields.Text(string="Internal Note")
+    zone_id = fields.Many2one(
+        "helpdesk.maint.zone", string="Zone", ondelete="restrict", index=True
+    )
+    # Reemplazado por zone_id. Se mantiene como respaldo de los datos migrados.
     line = fields.Selection(
         selection=[
             ('siphons_line', 'Línea Sifones'),

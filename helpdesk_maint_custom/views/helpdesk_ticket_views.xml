@@ -15,7 +15,7 @@
                             <field name="ticket_source"/>
                             <field name="topic"/>
                             <field name="department_id"/>
-                            <field name="line"/>
+                            <field name="zone_id" options="{'no_create': True}"/>
                             <field name="maintenance_type"/>
                         </group>
                         <group string="Dates and Signature">
@@ -121,6 +121,7 @@
             <field name="team_id" position="after">
                 <field name="dispatch" string="Reparto"/>
                 <field name="equipment_id"/>
+                <field name="zone_id"/>
             </field>
             <filter name="archive" position="before">
                 <separator/>
