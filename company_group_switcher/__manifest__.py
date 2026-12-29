@@ -2,7 +2,7 @@
 # License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl.html).
 {
     "name": "IVESS - Selector de empresa agrupadora",
-    "version": "19.0.1.0.0",
+    "version": "19.0.1.0.1",
     "summary": "Grupos de empresas en el selector y bloqueo de cambio por usuario",
     "category": "Hidden",
     "author": "Eynes",

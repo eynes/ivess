@@ -51,7 +51,9 @@ def _patch_env_new():
         return
 
     def __new__(cls, cr, uid, context, su=False):
-        if uid and uid != SUPERUSER_ID and not su:
+        # El ruteo arma entornos con un uid temporal (RequestUID) para leer los
+        # registros de la URL: solo se actúa sobre usuarios reales.
+        if isinstance(uid, int) and uid and uid != SUPERUSER_ID and not su:
             locked = _locked_ids_for(cr, uid)
             if locked is not None:
                 requested = context.get("allowed_company_ids")
