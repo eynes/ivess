@@ -27,6 +27,7 @@
         "data/ir_sequence.xml",
         "security/ivess_webservice_security.xml",
         "security/ir.model.access.csv",
+        "views/res_partner.xml",
     ],
     "demo": [],
     "installable": True,

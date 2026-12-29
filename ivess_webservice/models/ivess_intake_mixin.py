@@ -208,5 +208,10 @@ class IvessIntakeMixin(models.AbstractModel):
             "warnings": warnings or [],
         }
 
-    def _intake_error_response(self, message):
-        return {"error": message}
+    def _intake_error_response(self, message, error_code=None, parameter=None):
+        response = {"error": message}
+        if error_code:
+            response["error_code"] = error_code
+        if parameter:
+            response["parameter"] = parameter
+        return response

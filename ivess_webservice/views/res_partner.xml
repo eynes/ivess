@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_partner_form_inherit_ivess_webservice" model="ir.ui.view">
+        <field name="name">res.partner.form.inherit.ivess.webservice</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_form"/>
+        <field name="arch" type="xml">
+            <!-- Vendedor del sistema de origen (T18703): solo se ve si el alta lo trajo. -->
+            <xpath expr="//page[@name='sales_purchases']//field[@name='user_id']" position="after">
+                <field name="external_salesperson_name" invisible="not external_salesperson_name"/>
+                <field name="external_salesperson_code" invisible="not external_salesperson_code"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

@@ -55,6 +55,7 @@
                                 <field name="visit_day"/>
                                 <field name="frequency" required="1"/>
                                 <field name="last_visit_date" readonly="1"/>
+                                <field name="first_visit_date" readonly="1" optional="show"/>
                                 <button name="action_open_message_wizard" type="object" icon="fa-envelope" title="Editar Mensaje"/>
                             </list>
                         </field>
@@ -114,6 +115,7 @@
                         <field name="visit_day"/>
                         <field name="frequency" required="1"/>
                         <field name="last_visit_date" readonly="1"/>
+                        <field name="first_visit_date" readonly="1"/>
                     </group>
                     <separator string="Opciones de reparto y día más cercanas" invisible="not sugerencia_ids"/>
                     <field name="sugerencia_ids" nolabel="1" invisible="not sugerencia_ids">

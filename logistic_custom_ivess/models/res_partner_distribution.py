@@ -372,6 +372,16 @@ class PartnerDistributions(models.Model):
         copy=False,
         readonly=True,
     )
+    first_visit_date = fields.Date(
+        string='Primera Visita',
+        copy=False,
+        readonly=True,
+        help='El cliente no entra en recorridos anteriores a esta fecha. Vacía, no restringe.',
+    )
+
+    def _allows_visit_on(self, date):
+        self.ensure_one()
+        return not self.first_visit_date or date >= self.first_visit_date
 
     @api.constrains('partner_id', 'distribution')
     def _check_unique_visit_day(self):
@@ -468,7 +478,10 @@ class PartnerDistributions(models.Model):
             ('delivery_date', '>', today),
             ('template_delivery_route_id', '=', self.distribution.id),
         ], order='delivery_date')
-        route_dates = sorted(r.delivery_date for r in filtered_routes)
+
+        route_dates = sorted(
+            r.delivery_date for r in filtered_routes if self._allows_visit_on(r.delivery_date)
+        )
 
         monthly_dates = defaultdict(list)
         for date in route_dates:

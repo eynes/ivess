@@ -164,12 +164,13 @@ class DeliveryRouteMassCreateWizard(models.TransientModel):
             if not client:
                 continue
 
+            candidates = [date for date in route_dates if dist._allows_visit_on(date)]
             if not dist.last_visit_date:
-                selected_dates = route_dates
+                selected_dates = candidates
             else:
                 selected_dates = []
                 cursor_date = dist.last_visit_date
-                for candidate in route_dates:
+                for candidate in candidates:
                     expected = dist._compute_next_visit_date(
                         cursor_date, dist.frequency, dist.visit_day
                     )

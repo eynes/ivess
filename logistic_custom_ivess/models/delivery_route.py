@@ -349,7 +349,7 @@ class DeliveryRoute(models.Model):
 
         client_ids = []
         for dist in distributions:
-            if not dist.partner_id:
+            if not dist.partner_id or not dist._allows_visit_on(next_week_date):
                 continue
             if not dist.last_visit_date:
                 client_ids.append(dist.partner_id.id)

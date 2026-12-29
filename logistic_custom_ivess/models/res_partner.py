@@ -189,7 +189,8 @@ class ResPartner(models.Model):
                 raise ValidationError(_("El horario de visita no puede finalizar después de las 19:00."))
             if record.visit_hour_from >= record.visit_hour_to:
                 raise ValidationError(_("El horario 'Desde' debe ser anterior al horario 'Hasta'."))
-            if record.visit_hour_to - record.visit_hour_from < 3.0:
+            # En minutos: con decimales, 10:10 - 07:10 da 2.999999999999999 horas.
+            if round((record.visit_hour_to - record.visit_hour_from) * 60) < 180:
                 raise ValidationError(_("La diferencia entre el horario 'Desde' y 'Hasta' debe ser de al menos 3 horas."))
 
     @api.constrains('date_from', 'date_to')
