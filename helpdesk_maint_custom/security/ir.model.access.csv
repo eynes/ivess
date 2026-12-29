@@ -5,3 +5,5 @@ access_helpdesk_ticket_item_user,helpdesk.ticket.item user,model_helpdesk_ticket
 access_maintenance_request_item_user,maintenance.request.item user,model_maintenance_request_item,base.group_user,1,1,1,1
 access_maintenance_request_group_maintenance,maintenance.request group_maintenance,maintenance.model_maintenance_request,helpdesk_maint_custom.group_helpdesk_maintenance,1,1,1,1
 access_maintenance_request_group_workshop,maintenance.request group_workshop,maintenance.model_maintenance_request,helpdesk_maint_custom.group_helpdesk_workshop,1,1,1,1
+access_helpdesk_maint_zone_user,helpdesk.maint.zone user,model_helpdesk_maint_zone,base.group_user,1,0,0,0
+access_helpdesk_maint_zone_manager,helpdesk.maint.zone manager,model_helpdesk_maint_zone,helpdesk.group_helpdesk_manager,1,1,1,1
