@@ -142,7 +142,7 @@ class DeliveryRouteNumber(models.Model):
         today = fields.Date.today()
         route = self.env['delivery.route'].search([
             ('delivery_number_id', '=', number_id),
-            ('state', '=', 'in_progress'),
+            ('state', 'in', ('in_progress', 'return_to_factory')),
         ], order='delivery_date desc', limit=1)
         if route:
             return route

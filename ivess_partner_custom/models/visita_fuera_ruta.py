@@ -166,6 +166,8 @@ class IvessVisitaFueraRuta(models.TransientModel):
             )
         if route.state == "closed":
             raise UserError(_("El recorrido %s ya está cerrado.") % route.display_name)
+        if route.state == "return_to_factory":
+            raise UserError(_("El recorrido %s ya volvió a fábrica: no se pueden agregar visitas.") % route.display_name)
         if self.partner_id in route.delivery_route_line_ids.client_id:
             raise UserError(
                 _("%(cliente)s ya está en el recorrido %(recorrido)s.")

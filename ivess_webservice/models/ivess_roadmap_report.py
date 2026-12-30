@@ -136,7 +136,7 @@ class IvessRoadmapReport(models.Model):
         Route = self.env["delivery.route"]
         if Route.search_count([
             ("template_delivery_route_id", "in", template_routes.ids),
-            ("state", "=", "in_progress"),
+            ("state", "in", ("in_progress", "return_to_factory")),
         ]):
             return
         tz = pytz.timezone(
@@ -174,7 +174,7 @@ class IvessRoadmapReport(models.Model):
         for template in template_routes:
             route = Route.search([
                 ("template_delivery_route_id", "=", template.id),
-                ("state", "=", "in_progress"),
+                ("state", "in", ("in_progress", "return_to_factory")),
             ], order="delivery_date desc", limit=1)
             if not route:
                 route = Route.search([

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     "name": "Ivess Partner Custom",
-    "version": "19.0.0.0.28",
+    "version": "19.0.0.0.29",
     "description": "",
     "author": "Eynes",
     "category": "Contacts",

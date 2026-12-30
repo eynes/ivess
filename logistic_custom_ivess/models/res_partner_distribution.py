@@ -334,7 +334,7 @@ class PartnerDistributions(models.Model):
         today = fields.Date.today()
         route = self.env['delivery.route'].search([
             ('template_delivery_route_id', '=', self.distribution.id),
-            ('state', '=', 'in_progress'),
+            ('state', 'in', ('in_progress', 'return_to_factory')),
             ('delivery_route_line_ids.client_id', '=', self.partner_id.id),
         ], order='delivery_date desc', limit=1)
         if route:

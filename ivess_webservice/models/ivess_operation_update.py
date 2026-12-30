@@ -203,7 +203,7 @@ class IvessOperationUpdate(models.AbstractModel):
             )
         if not linea.visit_date_hour:
             return linea, "La visita %s no tiene una visita registrada." % linea.id
-        if linea.route_id.state != "in_progress":
+        if linea.route_id.state not in ("in_progress", "return_to_factory"):
             return linea, "El recorrido de la visita %s no esta en progreso." % linea.id
         return linea, self._check_visit_documents(linea)
 

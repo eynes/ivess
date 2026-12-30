@@ -26,3 +26,4 @@ from . import ivess_delivery_route_number_report
 from . import sale_order
 from . import ivess_operation_delivery
 from . import ivess_operation_update
+from . import ivess_route_return

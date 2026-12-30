@@ -71,6 +71,7 @@ class DeliveryRoute(models.Model):
             ('draft', 'Draft'),
             ('sincronizado', 'Sincronizado'),
             ('in_progress', 'In Progress'),
+            ('return_to_factory', 'Vuelta a fábrica'),
             ('closed', 'Closed')
         ],
         string='State',
@@ -256,6 +257,12 @@ class DeliveryRoute(models.Model):
             raise UserError(_("To start a delivery route, you must first set the delivery date."))
         self.state = 'in_progress'
 
+    def action_set_return_to_factory(self):
+        for record in self:
+            if record.state != 'in_progress':
+                raise UserError(_("Solo se puede pasar a 'Vuelta a fábrica' un recorrido 'En Progreso'."))
+            record.state = 'return_to_factory'
+
     def action_set_closed(self):
         for record in self:
             record._validate_state()
@@ -402,8 +409,8 @@ class DeliveryRoute(models.Model):
         return created, updated
 
     def _validate_state(self):
-        if self.state != 'in_progress':
-            raise ValidationError(_("Solo se pueden cerrar registros en estado 'En Progreso'."))
+        if self.state not in ('in_progress', 'return_to_factory'):
+            raise ValidationError(_("Solo se pueden cerrar recorridos 'En Progreso' o 'Vuelta a fábrica'."))
 
     def _validate_rake_restriction(self):
         if not self.allow_closing_with_rake:
