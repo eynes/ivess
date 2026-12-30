@@ -547,13 +547,12 @@ class IvessCustomerIntake(models.AbstractModel):
 
     def _resolve_template(self, delivery_number, first_delivery_date):
         """Plantilla del reparto para el dia de la semana de first_delivery_date."""
-        env = self.env
-        if not env["delivery.route.number"].search_count([("number", "=", delivery_number)]):
+        if not self.env["delivery.route.number"].search([("number", "=", delivery_number)], limit=1):
             return None, self._intake_error_response(
                 "No existe el reparto %s (delivery_number)." % delivery_number, "no_encontrado", "delivery_number",
             )
         day = WEEKDAYS[first_delivery_date.weekday()]
-        templates = env["template.delivery.route"].search(
+        templates = self.env["template.delivery.route"].search(
             [("delivery_number_id.number", "=", delivery_number), ("day", "=", day)]
         )
         label = "%s%s" % (delivery_number, day_mapping[day])
@@ -581,10 +580,6 @@ class IvessCustomerIntake(models.AbstractModel):
             # logistic_custom_ivess le asigna el codigo de cliente al crear.
             "customer_rank": 1,
         }
-        if "company_type" in params:
-            vals["company_type"] = params["company_type"]
-        if "vat" in params:
-            vals["vat"] = params["vat"]
         if "document_type" in resolved:
             vals["document_type_id"] = resolved["document_type"].id
         if "fiscal_position" in resolved:
@@ -598,7 +593,7 @@ class IvessCustomerIntake(models.AbstractModel):
                 "first_visit_date": _parse_date(params["first_delivery_date"]),
             })]
         for key in (
-            "email",
+            "company_type", "vat", "email",
             "address_details", "comment", "requiere_comprobante", "regimen_facturacion",
             "frequency",
         ):
@@ -609,11 +604,11 @@ class IvessCustomerIntake(models.AbstractModel):
                 vals[key] = _format_phone(params[key])
         if "discount_percentage" in params:
             vals["customer_discount_percentage"] = params["discount_percentage"]
-        if "registration_channel_id" in params:
+        if "registration_channel_id" in resolved:
             vals["registration_channel_id"] = resolved["registration_channel_id"].id
-        if "payment_term_id" in params:
+        if "payment_term_id" in resolved:
             vals["property_payment_term_id"] = resolved["payment_term_id"].id
-        if "pricelist_id" in params:
+        if "pricelist_id" in resolved:
             vals["property_product_pricelist"] = resolved["pricelist_id"].id
         if "partner_type" in resolved:
             vals["partner_type_id"] = resolved["partner_type"].id
